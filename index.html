@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#14110d">
+<title>Calibrage Comtoise</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#14110d;--card:#1f1a14;--line:#3a3127;--tx:#efe6d8;--mut:#a8998a;--acc:#d9a441;--tic:#5fb3d9;--tac:#e08a5a;--ok:#6cc17a;--bad:#e05a5a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:70px}
+h2{font-size:15px;margin:0 0 8px;color:var(--acc);font-weight:600;letter-spacing:.02em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{background:#2c251d;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px}
+button.main{background:var(--acc);color:#1b150c;border:none;font-weight:700;flex:1}
+button.stop{background:var(--bad);color:#fff}
+input,select{background:#120f0b;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px;font-size:15px;width:100%}
+label{font-size:13px;color:var(--mut);display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mut{color:var(--mut);font-size:12.5px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0e0c09;border-top:1px solid var(--line);z-index:5}
+nav button{flex:1;border:none;border-radius:0;background:none;padding:14px 4px;color:var(--mut)}
+nav button.on{color:var(--acc);font-weight:700}
+.view{display:none}.view.on{display:block}
+canvas{width:100%;display:block;background:#0f0c09;border-radius:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#top{position:sticky;top:0;z-index:6;background:#0e0c09;border-bottom:1px solid var(--line);padding:8px 10px;display:flex;gap:6px;align-items:center}
+#top select{flex:1;font-weight:700;color:var(--acc)}
+#top button{padding:8px 11px}
+#menu{display:none;position:absolute;right:10px;top:52px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;z-index:7;min-width:190px}
+#menu.on{display:block}#menu button{display:block;width:100%;text-align:left;border:none;background:none;padding:10px}
+</style>
+<div id="top"><span style="font-size:20px">🕰️</span><select id="clkSel"></select><button id="clkMenu">⋯</button></div>
+<div id="menu">
+  <button data-a="new">＋ Nouvelle comtoise</button><button data-a="ren">✎ Renommer</button><button data-a="dup">⧉ Dupliquer</button>
+  <button data-a="exp">⇩ Exporter (sauvegarde)</button><button data-a="imp">⇧ Importer une sauvegarde</button><button data-a="del" style="color:var(--bad)">✕ Supprimer</button>
+</div>
+<input id="impFile" type="file" accept=".json,application/json" style="display:none">
+
+<!-- ================= MESURE ================= -->
+<style>
+.big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:#120f0b;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi span{font-size:12px;color:var(--mut)}
+.kpi small{font-size:12px;color:var(--mut)}
+#lamp{display:flex;gap:10px;justify-content:center;margin:4px 0 8px}
+#lamp div{width:64px;height:26px;border-radius:13px;background:#2a231b;text-align:center;font-size:13px;line-height:26px;color:#0008;font-weight:700;transition:background .08s}
+table.st{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-child{text-align:right}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+</style>
+<section class="view on" id="v-mes">
+  <div class="card">
+    <div class="row"><button class="main" id="bGo">▶ Démarrer l'écoute</button><button id="bRaz">RAZ</button></div>
+    <div class="row" style="margin-top:8px"><select id="sUseGear"><option value="1">Avec engrenages : marche + tic-tac</option><option value="0">Tic-tac seul (sans engrenages)</option></select></div>
+    <div class="mut" id="status" style="margin-top:6px">Posez le téléphone contre la caisse, près du mouvement.</div>
+  </div>
+  <div class="card">
+    <div id="lamp"><div id="lTic">TIC</div><div id="lTac">TAC</div></div>
+    <div class="big">
+      <div class="kpi"><span>BPH mesuré</span><b id="kBph">—</b><small id="kBphT">théorique —</small></div>
+      <div class="kpi"><span>BPM mesuré</span><b id="kBpm">—</b><small id="kBpmI">instantané —</small></div>
+      <div class="kpi"><span>Marche</span><b id="kRate">—</b><small id="kRatePct">écart —</small></div>
+      <div class="kpi"><span>Régularité</span><b id="kReg">—</b><small id="kRegS">σ —</small></div>
+    </div>
+  </div>
+  <style>
+  .gauge{position:relative;height:26px;background:linear-gradient(90deg,#3a1f1f,#2a231b 35%,#1f3324 45%,#1f3324 55%,#2a231b 65%,#3a1f1f);border-radius:13px;margin:6px 0 2px}
+  .gauge i{position:absolute;top:-3px;width:4px;height:32px;background:var(--tx);border-radius:2px;left:50%;transition:left .3s}
+  .gauge:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:#fff6}
+  .gl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
+  .diag{font-size:15px;margin-top:4px}
+  </style>
+  <div class="card">
+    <h2>Diagnostic</h2>
+    <div class="mut"><b style="color:var(--tx)">1. Tic et tac égaux ?</b> (mise au pas / repère) — à régler en premier</div>
+    <div class="gauge"><i id="gBe"></i></div>
+    <div class="gl"><span>tac→tic plus long</span><span>±5 %</span><span>tic→tac plus long</span></div>
+    <div class="diag" id="dBe">—</div>
+    <div class="mut" style="margin-top:12px"><b style="color:var(--tx)">2. Avance ou retard ?</b> (longueur du balancier)</div>
+    <div class="diag" id="dRate">—</div>
+  </div>
+  <div class="card">
+    <h2>Signal (3 s)</h2>
+    <canvas id="cSig" height="150"></canvas>
+    <div class="mut">Courbe = enveloppe (dBFS). Trait orange = seuil, pointillé = bruit de fond. Points <span style="color:var(--tic)">bleus</span> / <span style="color:var(--tac)">orange</span> = tic / tac retenus, <span style="color:var(--bad)">rouges</span> = parasites rejetés. Zone grisée = fenêtre attendue du prochain battement.</div>
+  </div>
+  <div class="card">
+    <h2>Intervalles</h2>
+    <canvas id="cInt" height="170"></canvas>
+    <div class="mut"><span style="color:var(--tic)">●</span> tic→tac &nbsp; <span style="color:var(--tac)">●</span> tac→tic — écart en % par rapport à la période de référence.</div>
+  </div>
+  <div class="card">
+    <h2>Détail</h2>
+    <table class="st" id="tStat"></table>
+    <div class="row" style="margin-top:10px"><button id="bCsv">Exporter CSV</button><button id="bCopy">Copier le résumé</button></div>
+  </div>
+
+</section>
+
+<!-- ================= ENGRENAGES ================= -->
+<style>
+.stage{display:grid;grid-template-columns:1.4fr .8fr .8fr auto;gap:6px;align-items:end;margin-bottom:6px}
+.stage button{padding:7px 10px}
+.res{font-size:28px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.frac{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--mut);word-break:break-all}
+</style>
+<section class="view" id="v-eng">
+  <div class="card">
+    <h2>Train d'engrenages</h2>
+    <div class="mut" style="margin-bottom:8px">De la roue qui fait un tour connu (roue des minutes : 1 tour/heure) jusqu'au pignon d'échappement. Chaque étage : roue <b>menante</b> → pignon (ou roue) <b>mené</b>.</div>
+    <div class="grid2" style="margin-bottom:10px">
+      <div><label>Tours/heure de la 1re roue</label><input id="gRev" type="number" step="any" value="1"></div>
+      <div><label>R1 · dents roue d'échappement</label><input id="gEsc" type="number" value="31"></div>
+      <div><label>Battements par dent</label><input id="gBpt" type="number" value="2"></div>
+      <div><label>Gravité g (m/s²)</label><input id="gG" type="number" step="any" value="9.81"></div>
+    </div>
+    <div class="stage mut" style="margin-bottom:2px"><span>Engrènement</span><span>Roue menante</span><span>Pignon mené</span><span></span></div>
+    <div id="stages"></div>
+    <button id="bAdd">+ Ajouter un axe (côté roue des minutes)</button>
+  </div>
+  <div class="card">
+    <h2>Schéma du train (repères comptés depuis l'ancre)</h2>
+    <div id="train"></div>
+    <div class="mut">Lecture de l'ancre (à droite) vers la roue des minutes (à gauche). R = roue (laiton), P = pignon (acier). Le chiffre = numéro de l'axe en partant de l'ancre : axe 1 = roue d'échappement R1 et son pignon P1. Chaque roue R<i>n</i>+1 entraîne le pignon P<i>n</i>. Dessin à l'échelle des nombres de dents (même module), disposition schématique.</div>
+  </div>
+  <div class="card">
+    <h2>Résultat théorique</h2>
+    <div class="grid2">
+      <div><label>BPH</label><div class="res" id="rBph">—</div></div>
+      <div><label>BPM</label><div class="res" id="rBpm">—</div></div>
+      <div><label>Durée d'un battement</label><div id="rT">—</div></div>
+      <div><label>Long. pendule simple équivalent</label><div id="rL">—</div></div>
+    </div>
+    <div class="frac" id="rFrac" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:10px"><button id="bPreset">↺ Valeurs de la comtoise d'origine</button></div>
+  </div>
+  <div class="card">
+    <h2>Correction du balancier (estimation)</h2>
+    <div class="mut">Basée sur la marche mesurée et la loi du pendule (marche ∝ 1/√L). La longueur réelle effective d'un balancier de comtoise diffère du pendule simple : utiliser comme ordre de grandeur, puis vérifier.</div>
+    <div id="rCorr" style="margin-top:8px">Lancez une mesure pour obtenir une correction.</div>
+  </div>
+</section>
+
+<!-- ================= REGLAGES ================= -->
+<section class="view" id="v-reg">
+  <div class="card">
+    <h2>Captation</h2>
+    <div class="grid2">
+      <div><label>Filtre passe-haut (Hz, 0 = off)</label><input id="sHp" type="number" value="1500"></div>
+      <div><label>Filtre passe-bas (Hz, 0 = off)</label><input id="sLp" type="number" value="0"></div>
+      <div><label>Gain (dB)</label><input id="sGain" type="number" value="0"></div>
+      <div><label>Source</label><select id="sSrc"><option value="mic">Micro</option><option value="file">Fichier audio</option><option value="sim">Simulateur (test)</option></select></div>
+    </div>
+    <div style="margin-top:8px"><label>Fichier audio (mp3, wav, m4a… — source « Fichier audio »)</label><input id="sFile" type="file" accept="audio/*,video/*"></div>
+    <div class="row" style="margin-top:6px"><label style="display:flex;gap:6px;align-items:center"><input id="sPlay" type="checkbox" style="width:auto"> Entendre le fichier pendant l'analyse</label></div>
+  </div>
+  <div class="card">
+    <h2>Détection des pics</h2>
+    <div class="grid2">
+      <div><label>Mode de seuil</label><select id="sMode"><option value="rel">Relatif au bruit de fond</option><option value="abs">Absolu (dBFS)</option></select></div>
+      <div><label id="lThr">Seuil (dB au-dessus du bruit)</label><input id="sThr" type="number" step="0.5" value="12"></div>
+      <div><label>Temps mort après un pic (ms)</label><input id="sDead" type="number" value="60"></div>
+      <div><label>Fenêtre d'analyse pic (ms)</label><input id="sPk" type="number" value="15"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Filtrage des parasites</h2>
+    <div class="grid2">
+      <div><label>Fenêtre attendue</label><select id="sWin"><option value="1">Active</option><option value="0">Désactivée</option></select></div>
+      <div><label>Tolérance fenêtre (± %)</label><input id="sTol" type="number" step="0.5" value="10"></div>
+      <div><label>Période de référence</label><select id="sRef"><option value="adapt">Adaptative (médiane mesurée)</option><option value="theo">Théorique (engrenages)</option></select></div>
+      <div><label>Resynchro après (battements manqués)</label><input id="sResync" type="number" value="4"></div>
+      <div><label>BPM de départ sans engrenages</label><input id="sBpm0" type="number" step="any" value="60"></div>
+    </div>
+    <div class="mut" style="margin-top:6px">Un pic arrivant hors de [T × (1 − x%), T × (1 + x%)] après le précédent (ou d'un multiple de T si des battements manquent) est rejeté comme parasite.</div>
+  </div>
+  <div class="card">
+    <h2>Statistiques</h2>
+    <div class="grid2">
+      <div><label>Moyenne glissante (intervalles)</label><input id="sN" type="number" value="60"></div>
+      <div><label>Tolérance régularité (± %)</label><input id="sRegTol" type="number" step="0.1" value="1"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Simulateur</h2>
+    <div class="mut" style="margin-bottom:6px">Pour tester l'appli sans pendule (ex. sur PC) : choisir « Simulateur » comme source.</div>
+    <div class="grid2">
+      <div><label>BPH simulé</label><input id="mBph" type="number" step="any" value="3600"></div>
+      <div><label>Défaut de repère (ms)</label><input id="mAsym" type="number" value="20"></div>
+      <div><label>Gigue (ms, écart-type)</label><input id="mJit" type="number" value="2"></div>
+      <div><label>Parasites / minute</label><input id="mPar" type="number" value="10"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#phList{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+#phList .th{flex:0 0 auto;width:78px;text-align:center;font-size:11px;color:var(--mut)}
+#phList img{width:78px;height:78px;object-fit:cover;border-radius:8px;border:2px solid transparent;display:block}
+#phList .th.sel img{border-color:var(--acc)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}.seg button{padding:7px 9px;font-size:13px}.seg button.on{background:var(--acc);color:#1b150c;font-weight:700}
+#cPh{touch-action:none;height:min(68vh,92vw)}
+#cStrip{height:70px;margin-top:6px}
+.cnt{font-size:34px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+#help{background:#120f0b;border-radius:8px;padding:8px;font-size:13px;color:var(--mut);margin:8px 0}
+</style>
+<section class="view" id="v-dents">
+  <div class="card">
+    <h2>Photos de cette comtoise</h2>
+    <div id="phList"></div>
+    <div class="row" style="margin-top:8px">
+      <label class="btnf" style="flex:1"><input id="phCam" type="file" accept="image/*" capture="environment" style="display:none"><span class="fakebtn">📷 Prendre une photo</span></label>
+      <label class="btnf" style="flex:1"><input id="phPick" type="file" accept="image/*" multiple style="display:none"><span class="fakebtn">🖼️ Choisir…</span></label>
+    </div>
+    <div class="mut" style="margin-top:6px">Conseil : roue bien de face, à plat, sur un fond contrasté, sans reflet direct, toute la denture visible.</div>
+  </div>
+  <div class="card" id="edCard" style="display:none">
+    <div class="row" style="margin-bottom:8px"><input id="phLabel" placeholder="Nom de la pièce (ex. roue moyenne)" style="flex:1"><button id="phDel" title="Supprimer la photo">🗑</button></div>
+    <div class="seg" id="tools">
+      <button data-t="pts" class="on">① Pointes</button><button data-t="edit">② Corriger</button><button data-t="man">Manuel</button><button data-t="arc">Arc partiel</button><button data-t="pan">✋ Déplacer</button>
+    </div>
+    <div id="help"></div>
+    <canvas id="cPh"></canvas>
+    <div class="row" style="margin-top:6px"><button id="zIn">＋</button><button id="zOut">－</button><button id="zFit">Ajuster</button><button id="ptUndo">↶ Annuler point</button></div>
+    <div id="bandRow" style="margin-top:8px"><label>Rayon de lecture (% du cercle des pointes) : <b id="rfV"></b> <button id="rfAuto" style="padding:3px 8px;font-size:12px">Auto</button></label><input id="rf" type="range" min="80" max="108" step="0.5" value="97"></div>
+    <canvas id="cStrip"></canvas>
+    <div class="mut">Bande déroulée : la denture apparaît comme un peigne ; les traits jaunes sont les dents comptées.</div>
+  </div>
+  <div class="card" id="resCard" style="display:none">
+    <h2>Résultat</h2>
+    <div class="row" style="align-items:baseline"><span class="cnt" id="tCount">—</span><span id="tInfo" class="mut" style="flex:1"></span></div>
+    <div id="arcBox" style="display:none;margin-top:6px"><label>Nombre de dents (intervalles) entre les deux dents touchées</label><input id="arcK" type="number" value="10"></div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>Utiliser pour</label><select id="tTarget"></select></div>
+      <div style="display:flex;align-items:end"><button id="tUse" style="width:100%">→ Engrenages</button></div>
+    </div>
+  </div>
+</section>
+<style>.fakebtn{display:block;text-align:center;background:#2c251d;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--tx);font-size:15px}</style>
+
+<nav><button class="on" data-v="v-mes">Mesure</button><button data-v="v-eng">Engrenages</button><button data-v="v-dents">Dents</button><button data-v="v-reg">Réglages</button></nav>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('cmt_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('cmt_'+k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- navigation ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));
+  if(b.dataset.v==='v-mes')resize();if(b.dataset.v==='v-dents')phShow();
+});
+
+/* ---------- engrenages ---------- */
+const PRESET={rev:1,esc:31,bpt:2,stages:[{n:'Roue des minutes → pignon roue moyenne',a:36,b:72},{n:'Roue moyenne → pignon roue intermédiaire',a:90,b:8},{n:'Roue intermédiaire → pignon d\'échappement',a:72,b:7}]};
+let gear=JSON.parse(JSON.stringify(PRESET));
+function drawStages(){
+  const box=$('stages');box.innerHTML='';
+  gear.stages.forEach((s,i)=>{
+    const d=document.createElement('div');d.className='stage';
+    const S=gear.stages.length,dr=S-i+1,dn=S-i;
+    d.innerHTML=`<span><b style="color:var(--acc)">R${dr} → P${dn}</b><br><span class="mut">axe ${dr} → axe ${dn}${i===0?' · roue des minutes':''}${i===S-1?' · échappement':''}</span></span><input type="number" value="${s.a}"><input type="number" value="${s.b}"><button>✕</button>`;
+    const [a,b]=d.querySelectorAll('input');
+    a.oninput=()=>{s.a=+a.value;calcGear()};b.oninput=()=>{s.b=+b.value;calcGear()};
+    d.querySelector('button').onclick=()=>{gear.stages.splice(i,1);drawStages();calcGear()};
+    box.appendChild(d);
+  });
+}
+let BPH_THEO=0;
+const tictacOnly=()=>P.sUseGear==='0'||!BPH_THEO;
+const theoRef=()=>tictacOnly()?0:BPH_THEO;
+function gearPath(cx,cy,N,r){ // contour denté
+  const rt=r+Math.min(r*0.08,1.4),rr=r-Math.min(r*0.1,1.6);let d='';
+  for(let i=0;i<N;i++){const a=i/N*2*Math.PI,w=Math.PI/N;
+    [[a-w*0.5,rr],[a-w*0.25,rt],[a+w*0.25,rt],[a+w*0.5,rr],[a+w*1.5,rr]].forEach(([q,R],j)=>{d+=(i||j?'L':'M')+(cx+R*Math.cos(q)).toFixed(2)+' '+(cy+R*Math.sin(q)).toFixed(2)})}
+  return d+'Z'}
+function drawTrain(){
+  const S=gear.stages.length,m=1;if(!S||!gear.esc){$('train').innerHTML='<div class="mut">Pas encore d\'engrenages : ajoutez des axes et le nombre de dents de la roue d\'échappement.</div>';return}
+  // axes : 1 = échappement ... S+1 = première roue
+  const ax=[];for(let k=1;k<=S+1;k++){const st=gear.stages[S-k+1]; // stage dont la roue menante est sur l'axe k (k>=2)
+    const W=k===1?gear.esc:gear.stages[S-k+1].a,Pn=k<=S?gear.stages[S-k].b:0;ax.push({k,W,P:Pn})}
+  const r=n=>n*m/2;ax[0].x=0;ax[0].y=0;
+  for(let i=1;i<ax.length;i++){const d=r(ax[i].W)+r(ax[i-1].P)+1.5,ang=Math.PI+(i%2?-1:1)*0.75;ax[i].x=ax[i-1].x+d*Math.cos(ang);ax[i].y=ax[i-1].y+d*Math.sin(ang)}
+  const re=r(gear.esc),pv=[re*0.15,-re*1.45]; // pivot de l'ancre
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;ax.forEach(a=>{const R=Math.max(r(a.W),r(a.P))+8;x0=Math.min(x0,a.x-R);x1=Math.max(x1,a.x+R);y0=Math.min(y0,a.y-R);y1=Math.max(y1,a.y+R+10)});
+  x1=Math.max(x1,re*1.6);y0=Math.min(y0,pv[1]-6);
+  const fs=Math.max((x1-x0),(y1-y0))/38;
+  let g='';
+  ax.slice().reverse().forEach(a=>{
+    g+=`<path d="${gearPath(a.x,a.y,a.W,r(a.W))}" fill="rgba(217,164,65,.18)" stroke="#d9a441" stroke-width="${fs*0.08}"/>`;
+    if(a.P)g+=`<path d="${gearPath(a.x,a.y,a.P,r(a.P))}" fill="rgba(170,182,192,.35)" stroke="#c3ccd4" stroke-width="${fs*0.08}"/>`;
+    g+=`<circle cx="${a.x}" cy="${a.y}" r="${fs*0.25}" fill="#efe6d8"/>`;
+  });
+  // ancre
+  const arm=(ang)=>[re*1.02*Math.cos(ang),re*1.02*Math.sin(ang)];const L=arm(-Math.PI/2-0.75),Rr=arm(-Math.PI/2+0.75);
+  g+=`<path d="M${L[0]} ${L[1]} L${pv[0]} ${pv[1]} L${Rr[0]} ${Rr[1]}" fill="none" stroke="#e08a5a" stroke-width="${fs*0.35}" stroke-linejoin="round" stroke-linecap="round"/>
+      <line x1="${pv[0]}" y1="${pv[1]}" x2="${pv[0]+re*0.9}" y2="${pv[1]+re*1.9}" stroke="#e08a5a" stroke-width="${fs*0.18}" stroke-dasharray="${fs*0.5} ${fs*0.4}"/>
+      <circle cx="${pv[0]}" cy="${pv[1]}" r="${fs*0.35}" fill="#e08a5a"/>
+      <text x="${pv[0]+fs*0.8}" y="${pv[1]-fs*0.3}" fill="#e08a5a" font-size="${fs*1.1}" font-weight="700">ANCRE</text>
+      <text x="${pv[0]+re*0.95}" y="${pv[1]+re*1.9}" fill="#a8998a" font-size="${fs*0.8}">fourchette → balancier</text>`;
+  // étiquettes au centre de chaque axe (lisibles même si les roues se superposent)
+  const T=(x,y,txt,col,sz,w)=>`<text x="${x}" y="${y}" text-anchor="middle" fill="${col}" font-size="${sz}" font-weight="${w||400}" stroke="#14110d" stroke-width="${sz*0.28}" paint-order="stroke" stroke-linejoin="round">${txt}</text>`;
+  ax.forEach(a=>{
+    g+=T(a.x,a.y-fs*0.7,`R${a.k} · ${a.W}`,'#f0c060',fs*1.1,800);
+    if(a.P)g+=T(a.x,a.y+fs*1.5,`P${a.k} · ${a.P}`,'#dfe6ec',fs*0.95,700);
+    if(a.k===S+1)g+=T(a.x,a.y+fs*(a.P?2.6:1.5),'roue des minutes','#c9b9a6',fs*0.8);
+    if(a.k===1)g+=T(a.x,a.y+fs*2.6,'échappement','#c9b9a6',fs*0.8);
+  });
+  y1+=fs*2.5;
+  $('train').innerHTML=`<svg viewBox="${x0} ${y0} ${x1-x0} ${y1-y0}" style="width:100%;max-height:60vh;display:block" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
+}
+function calcGear(){
+  gear.rev=+$('gRev').value;gear.esc=+$('gEsc').value;gear.bpt=+$('gBpt').value;
+  let r=gear.rev;const num=[],den=[];
+  for(const s of gear.stages){if(s.a>0&&s.b>0){r*=s.a/s.b;num.push(s.a);den.push(s.b)}}
+  const bph=r*gear.esc*gear.bpt;BPH_THEO=num.length&&isFinite(bph)&&bph>0?bph:0;
+  const g=+$('gG').value||9.81,T=3600/BPH_THEO,L=g*(T/Math.PI)**2;
+  $('rBph').textContent=BPH_THEO?BPH_THEO.toFixed(2):'—';
+  $('rBpm').textContent=BPH_THEO?(BPH_THEO/60).toFixed(3):'—';
+  $('rT').textContent=BPH_THEO?(T*1000).toFixed(2)+' ms':'—';
+  $('rL').textContent=BPH_THEO?(L*1000).toFixed(0)+' mm':'—';
+  $('rFrac').textContent=!gear.stages.length||!gear.esc?'Aucun engrenage renseigné : mesures en mode « tic-tac seul ».':`BPH = ${gear.rev!=1?gear.rev+' × ':''}${gear.bpt} × ${gear.esc} × ${num.join(' × ')} / (${den.join(' × ')})`;
+  gear.g=+$('gG').value||9.81;drawTrain();saveCur();updateStats();
+}
+$('gRev').value=gear.rev;$('gEsc').value=gear.esc;$('gBpt').value=gear.bpt;
+['gRev','gEsc','gBpt','gG'].forEach(id=>$(id).oninput=calcGear);
+$('bAdd').onclick=()=>{gear.stages.unshift({n:'',a:60,b:8});drawStages();calcGear()};
+$('bPreset').onclick=()=>{if(!confirm('Remplacer les engrenages de « '+cur.name+' » par ceux de la comtoise d\'origine (36/72, 90/8, 72/7, 31) ?'))return;gear=JSON.parse(JSON.stringify(PRESET));cur.gear=gear;$('gRev').value=1;$('gEsc').value=31;$('gBpt').value=2;drawStages();calcGear()};
+
+/* ---------- réglages ---------- */
+const SET_IDS=['sUseGear','sBpm0','sHp','sLp','sGain','sSrc','sMode','sThr','sDead','sPk','sWin','sTol','sRef','sResync','sN','sRegTol','mBph','mAsym','mJit','mPar'];
+const DEFAULT_SET={};SET_IDS.forEach(id=>{DEFAULT_SET[id]=$(id).value;$(id).addEventListener('change',onSet);$(id).addEventListener('input',onSet)});
+const P={};
+function readSet(){SET_IDS.forEach(id=>{const e=$(id);P[id]=e.tagName==='SELECT'?e.value:+e.value});
+  $('lThr').textContent=P.sMode==='rel'?'Seuil (dB au-dessus du bruit)':'Seuil absolu (dBFS, ex. −35)';}
+function onSet(){readSet();const o={};SET_IDS.forEach(id=>o[id]=$(id).value);if(cur){cur.set=o;saveCur()}applyAudioParams();updateStats()}
+readSet();
+
+/* ---------- audio ---------- */
+const WORKLET=`
+class Det extends AudioWorkletProcessor{
+ constructor(){super();this.n=0;this.env=0;this.noise=1e-3;this.dec=Math.exp(-1/(0.002*sampleRate));this.ms=0;
+  this.last=-1e12;this.pend=false;this.on=0;this.pk=0;this.bMax=0;this.bCnt=0;this.buf=[];
+  this.p={mode:'rel',thr:12,dead:0.06,pkw:0.015};this.port.onmessage=e=>Object.assign(this.p,e.data);}
+ thr(){return this.p.mode==='rel'?this.noise*Math.pow(10,this.p.thr/20):Math.pow(10,this.p.thr/20)}
+ process(inp){const x=inp[0]&&inp[0][0];if(!x)return true;const sr=sampleRate;let th=this.thr(),sum=0;
+  for(let i=0;i<x.length;i++){this.ms=this.ms*this.dec+x[i]*x[i]*(1-this.dec);const e=this.env=Math.sqrt(this.ms);sum+=e;
+   if(e>this.bMax)this.bMax=e;
+   if(this.pend){if(e>this.pk)this.pk=e;if(this.n-this.on>this.p.pkw*sr){this.pend=false;this.port.postMessage({pk:1,t:this.on/sr,amp:this.pk})}}
+   else if(e>th&&this.n-this.last>this.p.dead*sr){this.pend=true;this.on=this.n;this.last=this.n;this.pk=e}
+   this.n++;
+   if(++this.bCnt>=256){this.buf.push(this.n/sr,this.bMax);this.bMax=0;this.bCnt=0;
+    if(this.buf.length>=16){this.port.postMessage({blk:this.buf,noise:this.noise,thr:th});this.buf=[]}}}
+  const m=sum/x.length;if(!this.pend&&this.n-this.last>0.04*sr){this.noise+=(m-this.noise)*(m<this.noise?0.05:0.003);if(this.noise<1e-6)this.noise=1e-6}
+  return true}}
+registerProcessor('det',Det);`;
+let ctx=null,stream=null,srcNode=null,hp=null,lp=null,gain=null,det=null,running=false,wakeLock=null;
+function applyAudioParams(){
+  if(!ctx)return;
+  hp.frequency.value=P.sHp>0?P.sHp:1;lp.frequency.value=P.sLp>0?P.sLp:ctx.sampleRate/2-1;
+  gain.gain.value=Math.pow(10,P.sGain/20);
+  det.port.postMessage({mode:P.sMode,thr:P.sThr,dead:P.sDead/1000,pkw:P.sPk/1000});
+}
+function simBuffer(){
+  const sr=ctx.sampleRate,T=3600/P.mBph,nb=40,asym=P.mAsym/1000,jit=P.mJit/1000;
+  const len=Math.round(T*nb*sr),buf=ctx.createBuffer(1,len,sr),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*0.002;
+  const click=(t0,amp)=>{const s=Math.round(t0*sr);for(let k=0;k<sr*0.012;k++){const i=s+k;if(i>=len)break;d[i]+=amp*Math.exp(-k/(sr*0.0015))*Math.sin(k*2*Math.PI*3200/sr+Math.random()*.4)}};
+  for(let b=0;b<nb;b++){const t=b*T+(b%2?asym/4:-asym/4)+T/2+(randn()*jit);click(t,0.3+(b%2)*0.08);click(t+0.035,0.06)}
+  const npar=Math.round(P.mPar*T*nb/60);for(let k=0;k<npar;k++)click(Math.random()*T*nb*0.98,0.1+Math.random()*0.25);
+  return buf;
+}
+function randn(){return Math.sqrt(-2*Math.log(Math.random()||1e-9))*Math.cos(2*Math.PI*Math.random())}
+async function start(){
+  try{
+    ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    let useWorklet=true;
+    try{const url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));await ctx.audioWorklet.addModule(url)}catch(e){useWorklet=false}
+    if(P.sSrc==='mic'){
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      srcNode=ctx.createMediaStreamSource(stream);
+    }else if(P.sSrc==='file'){
+      const f=$('sFile').files[0];if(!f)throw new Error('choisir un fichier audio dans Réglages');
+      srcNode=ctx.createBufferSource();srcNode.buffer=await ctx.decodeAudioData(await f.arrayBuffer());
+      if($('sPlay').checked)srcNode.connect(ctx.destination);
+      srcNode.onended=()=>{if(running){$('status').textContent='Fin du fichier — résultats figés';updateStats();stop()}};srcNode.start();
+    }else{srcNode=ctx.createBufferSource();srcNode.buffer=simBuffer();srcNode.loop=true;srcNode.start()}
+    hp=ctx.createBiquadFilter();hp.type='highpass';hp.Q.value=0.707;
+    lp=ctx.createBiquadFilter();lp.type='lowpass';lp.Q.value=0.707;
+    gain=ctx.createGain();
+    srcNode.connect(hp);hp.connect(lp);lp.connect(gain);
+    const mute=ctx.createGain();mute.gain.value=0;mute.connect(ctx.destination);
+    if(useWorklet){det=new AudioWorkletNode(ctx,'det');det.port.onmessage=onDet;gain.connect(det);det.connect(mute)}
+    else{ // secours : même détecteur exécuté via ScriptProcessor
+      let C=null;const port={postMessage:m=>onDet({data:m}),onmessage:null};
+      new Function('sampleRate','AudioWorkletProcessor','registerProcessor',WORKLET)(ctx.sampleRate,class{constructor(){this.port=port}},(n,c)=>C=c);
+      const inst=new C(),sp=ctx.createScriptProcessor(2048,1,1);
+      sp.onaudioprocess=ev=>inst.process([[ev.inputBuffer.getChannelData(0)]]);
+      det={port:{postMessage:m=>port.onmessage&&port.onmessage({data:m})}};
+      gain.connect(sp);sp.connect(mute);
+    }
+    applyAudioParams();await ctx.resume();
+    running=true;$('bGo').textContent='■ Arrêter';$('bGo').classList.add('stop');
+    $('status').textContent=({mic:'Écoute micro',file:'Analyse du fichier',sim:'Simulateur'})[P.sSrc]+' — '+ctx.sampleRate+' Hz';
+    try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
+    resetData();
+  }catch(e){$('status').textContent='Erreur : '+e.message+(location.protocol==='file:'||!window.isSecureContext?' (le micro exige une page en https)':'');stop()}
+}
+function stop(){
+  running=false;$('bGo').textContent='▶ Démarrer l\'écoute';$('bGo').classList.remove('stop');
+  try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  try{ctx&&ctx.close()}catch(e){}ctx=null;stream=null;
+  try{wakeLock&&wakeLock.release()}catch(e){}wakeLock=null;
+}
+$('bGo').onclick=()=>running?stop():start();
+$('bRaz').onclick=()=>{resetData();updateStats()};
+
+/* ---------- traitement des battements ---------- */
+let blocks=[],nowT=0,noiseLv=1e-3,thrLv=1e-2;
+let beats=[],rejected=[],intervals=[],idx=0,missed=0,rejCount=0,consecRej=0;
+function resetData(){cand=null;boot=[];lost=false;beats=[];rejected=[];intervals=[];idx=0;missed=0;rejCount=0;consecRej=0}
+function median(a){if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2}
+function refPeriod(){
+  const theo=theoRef()?3600/theoRef():0;
+  if(P.sRef==='theo'&&theo)return theo;
+  if(intervals.length>=3){const v=intervals.slice(-16),pr=[];for(let i=1;i<v.length;i++)pr.push((v[i].dt+v[i-1].dt)/2);return median(pr)} // moyenne tic+tac : insensible au défaut de repère
+  return theo||60/(P.sBpm0>0?P.sBpm0:60); // sans engrenages : BPM de départ (60 par défaut)
+}
+function onDet(e){
+  const m=e.data;
+  if(m.blk){for(let i=0;i<m.blk.length;i+=2)blocks.push([m.blk[i],m.blk[i+1]]);nowT=m.blk[m.blk.length-2];noiseLv=m.noise;thrLv=m.thr;
+    const lim=nowT-3.2;while(blocks.length&&blocks[0][0]<lim)blocks.shift();commitCand(nowT);return}
+  if(m.pk)onPeak(m.t,m.amp);
+}
+let boot=[],lost=false;
+function findChain(b){ // 4 pics régulièrement espacés se terminant par le dernier reçu
+  const n=b.length;if(n<4)return null;const L=b[n-1].t,T0=refPeriod();
+  for(let i=n-2;i>=0;i--){const d=L-b[i].t;if(d<T0*0.6)continue;if(d>T0*1.6)break;
+    const near=x=>b.find(p=>Math.abs(p.t-x)<0.12*d);const p1=near(b[i].t-d),p0=p1&&near(p1.t-d);
+    if(p1&&p0)return[p0,p1,b[i],b[n-1]]}
+  return null}
+function onPeak(t,amp){
+  if(!+P.sWin){const l=beats[beats.length-1];acceptBeat(t,amp,l?1:0,l?t-l.t:null);return}
+  const T=refPeriod();
+  if(!T||lost||!beats.length){ // accrochage : on attend 4 battements régulièrement espacés
+    boot.push({t,amp});if(boot.length>14)boot.shift();const ch=findChain(boot);
+    if(ch){
+      if(beats.length){ // reprise après perte : retrouver la parité tic/tac d'après la durée des intervalles
+        const m=p=>{const v=intervals.filter(x=>x.par===p).slice(-8).map(x=>x.dt);return v.length>=3?median(v):0},mA=m(1),mB=m(0);
+        let base=idx+1;if(mA&&mB){const d1=ch[1].t-ch[0].t,want=Math.abs(d1-mA)<Math.abs(d1-mB)?0:1;if(base%2!==want)base++}
+        idx=base;acceptBeat(ch[0].t,ch[0].amp,0,null);
+      }else{beats=[];intervals=[];idx=0;acceptBeat(ch[0].t,ch[0].amp,0,null)}
+      for(let i=1;i<4;i++)acceptBeat(ch[i].t,ch[i].amp,1,ch[i].t-ch[i-1].t);
+      boot=[];lost=false;$('status').textContent=$('status').textContent.replace(/ · .*$/,'')+' · accroché'}
+    else{rejected.push({t,amp});if(rejected.length>200)rejected.shift();
+      if(!beats.length&&boot.length>=12)$('status').textContent=$('status').textContent.replace(/ · .*$/,'')+` · pas de rythme régulier trouvé autour de ${fmt(60/refPeriod(),0)} BPM (voir Réglages)`}
+    return}
+  commitCand(t);
+  const last=beats[beats.length-1];
+  if(!last){acceptBeat(t,amp,0,null);return}
+  const dt=t-last.t,r=Math.max(1,Math.round(dt/T)),Te=expected(r);
+  const tol=(P.sRef==='adapt'&&intervals.length<6&&!theoRef()?Math.max(P.sTol,15):P.sTol)/100;
+  const dev=Math.abs(dt-Te)/T;
+  if(dev<=tol*Math.max(1,Math.sqrt(r))){ // dans la fenêtre : candidat, décision à la fermeture
+    const sc=amp/(0.004+dev);
+    if(!cand||cand.r!==r||sc>cand.sc){if(cand){rejected.push({t:cand.t,amp:cand.amp});rejCount++}cand={t,amp,r,dt,sc,close:last.t+Te+tol*T*Math.max(1,Math.sqrt(r))}}
+    else{rejected.push({t,amp});rejCount++}
+    return}
+  // parasite
+  rejected.push({t,amp});rejCount++;consecRej++;if(rejected.length>200)rejected.shift();
+  if(dt>T*(P.sResync+0.5)||consecRej>2*P.sResync){lost=true;cand=null;boot=[{t,amp}]} // rythme perdu : nouvel accrochage
+}
+let cand=null;
+function expected(r){ // intervalle attendu : propre au tic ou au tac quand il est connu
+  const T=refPeriod();if(r!==1)return T*r;
+  const par=(idx+1)%2,v=intervals.filter(x=>x.par===par).slice(-8).map(x=>x.dt);
+  return v.length>=3&&!(P.sRef==='theo'&&theoRef())?median(v):T}
+function commitCand(now){if(cand&&now>cand.close){const c=cand;cand=null;
+  if(c.r===1)acceptBeat(c.t,c.amp,1,c.dt);else{missed+=c.r-1;acceptBeat(c.t,c.amp,c.r,null)}}}
+function acceptBeat(t,amp,step,dt){
+  consecRej=0;
+  if(step===0&&beats.length){beats.push({t,amp,idx:idx,anchor:1});}  // nouvelle ancre : on garde la parité inconnue
+  else{idx+=step;beats.push({t,amp,idx})}
+  if(step===0&&beats.length>1){/* segment rompu */beats[beats.length-1].seg=1}
+  const b=beats[beats.length-1];b.par=b.idx%2;
+  if(dt!=null){intervals.push({t,dt,par:b.par})}
+  if(beats.length>20000)beats.splice(0,5000);if(intervals.length>20000)intervals.splice(0,5000);
+  flash(b.par);
+}
+function flash(par){const el=par?$('lTac'):$('lTic');el.style.background=par?'var(--tac)':'var(--tic)';setTimeout(()=>el.style.background='#2a231b',120)}
+
+/* ---------- statistiques ---------- */
+function stats(arr){const n=arr.length;if(!n)return null;const m=arr.reduce((a,b)=>a+b,0)/n;const v=arr.reduce((a,b)=>a+(b-m)**2,0)/Math.max(1,n-1);return{n,m,s:Math.sqrt(v)}}
+function regress(bs){ // période par régression temps ~ index sur le dernier segment continu
+  let start=0;for(let i=bs.length-1;i>0;i--){if(bs[i].seg){start=i;break}}
+  const s=bs.slice(start);if(s.length<6)return null;
+  let n=s.length,sx=0,sy=0,sxx=0,sxy=0;const x0=s[0].idx,y0=s[0].t;
+  for(const b of s){const x=b.idx-x0,y=b.t-y0;sx+=x;sy+=y;sxx+=x*x;sxy+=x*y}
+  const d=n*sxx-sx*sx;if(!d)return null;return{T:(n*sxy-sx*sy)/d,n,dur:s[s.length-1].t-s[0].t};
+}
+let last={};
+function fmt(x,d=2){return x==null||!isFinite(x)?'—':x.toFixed(d)}
+function updateStats(){
+  const theo=theoRef();$('kBphT').textContent=theo?'théorique '+theo.toFixed(1):'mode tic-tac seul';
+  const N=Math.max(4,P.sN|0),win=intervals.slice(-N);
+  const all=stats(win.map(x=>x.dt));
+  const robust=v=>{if(v.length<5)return v;const m=median(v),mad=median(v.map(x=>Math.abs(x-m)))*1.4826,lim=Math.max(3*mad,0.004*m);return v.filter(x=>Math.abs(x-m)<=lim)};
+  const A=stats(robust(win.filter(x=>x.par===1).map(x=>x.dt))),B=stats(robust(win.filter(x=>x.par===0).map(x=>x.dt)));
+  const reg=regress(beats);
+  const Tm=reg&&reg.n>N?reg.T:(all?all.m:null); // long terme si disponible
+  const Tw=all?all.m:null;
+  const bph=Tw?3600/Tw:null,bpm=Tw?60/Tw:null;
+  const instant=intervals.length?60/intervals[intervals.length-1].dt:null;
+  $('kBph').textContent=fmt(bph,1);$('kBpm').textContent=fmt(bpm,3);$('kBpmI').textContent='instantané '+fmt(instant,2);
+  let rate=null;
+  if(Tm&&theo){rate=(3600/theo/Tm-1);const sd=rate*86400;
+    $('kRate').innerHTML=`<span class="${sd>=0?'pos':'neg'}">${sd>=0?'+':''}${Math.abs(sd)>=100?sd.toFixed(0):sd.toFixed(1)}</span><span style="font-size:14px"> s/j</span>`;
+    $('kRatePct').textContent=(sd>=0?'avance ':'retard ')+fmt(Math.abs(rate*100),3)+' %';
+  }else{$('kRate').textContent='—';$('kRatePct').textContent=theo?'en attente…':'sans référence'}
+  // régularité : écarts à la moyenne de chaque demi-battement (tic / tac séparés)
+  let regPct=null,sig=null,cvPair=null;
+  if(win.length>=4){
+    const mA=A?A.m:0,mB=B?B.m:0,tol=P.sRegTol/100;
+    const dev=win.map(x=>(x.dt-(x.par?mA:mB))/(x.par?mA:mB));
+    regPct=100*dev.filter(d=>Math.abs(d)<=tol).length/dev.length;
+    sig=Math.sqrt(dev.reduce((a,b)=>a+b*b,0)/Math.max(1,dev.length-1))*100;
+    // période complète tic+tac
+    const pairs=[];for(let i=1;i<win.length;i++)if(Math.abs(win[i].t-win[i].dt-win[i-1].t)<1e-6)pairs.push(win[i].dt+win[i-1].dt);
+    const sp=stats(pairs);if(sp&&sp.n>2)cvPair=sp.s/sp.m*100;
+  }
+  $('kReg').textContent=regPct==null?'—':regPct.toFixed(0)+' %';
+  $('kRegS').textContent=sig==null?'σ —':`σ ${sig.toFixed(2)} % · dans ±${P.sRegTol} %`;
+  const beatErr=A&&B?Math.abs(A.m-B.m):null;
+  const rows=[
+    ['Battements retenus',beats.length],
+    ['Parasites rejetés',rejCount],
+    ['Battements manqués (comblés)',missed],
+    ['Période de référence',fmt(refPeriod()*1000,2)+' ms'],
+    ['Intervalle moyen (fenêtre '+win.length+')',fmt(Tw&&Tw*1000,2)+' ms'],
+    ['Période par régression (segment)',reg?fmt(reg.T*1000,3)+' ms sur '+reg.n+' batt.':'—'],
+    ['tic→tac moyen',A?fmt(A.m*1000,1)+' ± '+fmt(A.s*1000,1)+' ms':'—'],
+    ['tac→tic moyen',B?fmt(B.m*1000,1)+' ± '+fmt(B.s*1000,1)+' ms':'—'],
+    ['Défaut de repère (mise au pas)',beatErr!=null?fmt(beatErr*1000,1)+' ms ('+fmt(beatErr/((A.m+B.m)/2)*100,2)+' %)':'—'],
+    ['Stabilité période tic+tac (CV)',cvPair!=null?fmt(cvPair,3)+' %':'—'],
+    ['BPH théorique',theo?theo.toFixed(2):'—'],
+    ['BPH long terme',Tm?fmt(3600/Tm,2):'—'],
+  ];
+  $('tStat').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  // diagnostic
+  if(A&&B&&A.n>=3&&B.n>=3){
+    const d=A.m-B.m,pct=d/((A.m+B.m)/2)*100,tolR=Math.max(P.sRegTol,0.5);
+    $('gBe').style.left=`calc(${Math.max(0,Math.min(100,50+pct*10))}% - 2px)`;
+    $('dBe').innerHTML=Math.abs(pct)<=tolR
+      ?`<b class="pos">✓ Équilibré</b> — écart ${fmt(Math.abs(d)*1000,1)} ms (${fmt(Math.abs(pct),2)} %), tic→tac ${fmt(A.m*1000,1)} ms / tac→tic ${fmt(B.m*1000,1)} ms`
+      :`<b class="neg">✗ Boiteux</b> — l'intervalle ${d>0?'tic→tac':'tac→tic'} est plus long de <b>${fmt(Math.abs(d)*1000,1)} ms</b> (${fmt(Math.abs(pct),2)} %) : ${fmt(A.m*1000,1)} / ${fmt(B.m*1000,1)} ms.<br><span class="mut">Corriger en inclinant légèrement la caisse ou en tordant un peu la fourchette, puis observer la jauge revenir au centre. « Tic » et « tac » sont nommés arbitrairement (le 1er battement entendu).</span>`;
+  }else{$('dBe').textContent='En attente de quelques battements…';$('gBe').style.left='calc(50% - 2px)'}
+  // correction balancier
+  if(rate!=null&&theo){
+    const g=+$('gG').value||9.81,L=g*((3600/theo)/Math.PI)**2,dL=2*rate*L;
+    const corrTxt=`${rate>=0?'<b>Allonger</b> le balancier (descendre la lentille)':'<b>Raccourcir</b> le balancier (remonter la lentille)'} d'environ <b>${fmt(Math.abs(dL)*1000,2)} mm</b>`;
+    $('dRate').innerHTML=`${Math.abs(rate*86400)<5?'<b class="pos">✓</b>':''} ${rate>=0?'Avance':'Retard'} de <b>${fmt(Math.abs(rate*86400),1)} s/jour</b> (BPH ${fmt(3600/Tm,2)} pour ${theo.toFixed(2)} théorique).<br>→ ${corrTxt}.<br><span class="mut">Estimation par la loi du pendule simple ; mesurer plusieurs minutes pour une valeur fiable.</span>`;
+    $('rCorr').innerHTML=`Marche : <b>${rate>=0?'avance':'retard'} de ${fmt(Math.abs(rate*86400),1)} s/jour</b>.<br>→ ${rate>=0?'<b>Allonger</b> (descendre la lentille)':'<b>Raccourcir</b> (remonter la lentille)'} d'environ <b>${fmt(Math.abs(dL)*1000,2)} mm</b> (pour L ≈ ${(L*1000).toFixed(0)} mm).`;
+  }
+  if(rate==null)$('dRate').innerHTML=theo?'En attente…':(BPH_THEO?'Mode tic-tac seul : la marche n\'est pas calculée (choisir « Avec engrenages » pour l\'avoir).':'Mode tic-tac seul : pas d\'engrenages renseignés pour cette comtoise, la marche n\'est pas calculée. On peut quand même régler l\'égalité tic / tac.');
+  last={bph,bpm,rate,regPct,sig,beatErr,A,B,Tm,theo};
+}
+
+/* ---------- graphiques ---------- */
+const cSig=$('cSig'),cInt=$('cInt');let dpr=1;
+function resize(){dpr=window.devicePixelRatio||1;[cSig,cInt].forEach(c=>{if(!c.dataset.h)c.dataset.h=c.getAttribute('height');const w=c.clientWidth||300,h=+c.dataset.h;c.style.height=h+'px';c.width=w*dpr;c.height=h*dpr})}
+window.addEventListener('resize',resize);resize();
+const db=v=>20*Math.log10(Math.max(v,1e-6));
+function drawSig(){
+  const c=cSig,g=c.getContext('2d'),W=c.width,H=c.height;g.clearRect(0,0,W,H);
+  const t1=nowT,t0=t1-3,X=t=>(t-t0)/3*W,Y=v=>{const d=Math.min(0,Math.max(-80,db(v)));return H-(d+80)/80*H};
+  g.font=(10*dpr)+'px sans-serif';g.fillStyle='#6d6052';
+  for(let d=-80;d<=0;d+=20){const y=H-(d+80)/80*H;g.fillRect(0,y,W,1);g.fillText(d+' dB',3,Math.max(10*dpr,y-2))}
+  // fenêtre attendue
+  const lb=beats[beats.length-1],T=refPeriod();
+  if(lb&&T&&+P.sWin){g.fillStyle='rgba(255,255,255,.07)';for(let k=1;k<=4;k++){const a=X(lb.t+k*T*(1-P.sTol/100)),b=X(lb.t+k*T*(1+P.sTol/100));if(a<W)g.fillRect(a,0,b-a,H)}}
+  g.strokeStyle='#cbbca8';g.lineWidth=1*dpr;g.beginPath();
+  blocks.forEach((b,i)=>{const x=X(b[0]),y=Y(b[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+  g.strokeStyle='#d9a441';g.beginPath();g.moveTo(0,Y(thrLv));g.lineTo(W,Y(thrLv));g.stroke();
+  g.setLineDash([4*dpr,4*dpr]);g.strokeStyle='#8a7a66';g.beginPath();g.moveTo(0,Y(noiseLv));g.lineTo(W,Y(noiseLv));g.stroke();g.setLineDash([]);
+  const dot=(t,a,col)=>{if(t<t0)return;g.fillStyle=col;g.beginPath();g.arc(X(t),Y(a),4*dpr,0,7);g.fill()};
+  for(let i=beats.length-1;i>=0&&beats[i].t>t0;i--)dot(beats[i].t,beats[i].amp,beats[i].par?'#e08a5a':'#5fb3d9');
+  for(let i=rejected.length-1;i>=0&&rejected[i].t>t0;i--)dot(rejected[i].t,rejected[i].amp,'#e05a5a');
+}
+function drawInt(){
+  const c=cInt,g=c.getContext('2d'),W=c.width,H=c.height;g.clearRect(0,0,W,H);
+  const T=refPeriod();if(!T)return;const tol=Math.max(P.sTol,2),span=Math.min(tol,10);
+  const Y=p=>H/2-p/span*(H/2-6);g.font=(10*dpr)+'px sans-serif';
+  g.fillStyle='rgba(108,193,122,.12)';g.fillRect(0,Y(P.sRegTol),W,Y(-P.sRegTol)-Y(P.sRegTol));
+  g.fillStyle='#6d6052';[span,span/2,0,-span/2,-span].forEach(p=>{g.fillRect(0,Y(p),W,1);g.fillText((p>0?'+':'')+p.toFixed(1)+'%',3,Y(p)-2)});
+  const n=Math.min(intervals.length,150),s=intervals.slice(-n);
+  s.forEach((iv,i)=>{const p=(iv.dt/T-1)*100,x=W-(n-i)*(W/150);g.fillStyle=iv.par?'#5fb3d9':'#e08a5a';
+    g.beginPath();g.arc(x,Math.max(4,Math.min(H-4,Y(p))),3*dpr,0,7);g.fill()});
+}
+let lastStat=0;
+function loop(ts){if(running){drawSig();drawInt();if(ts-lastStat>400){updateStats();lastStat=ts}}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* ---------- export ---------- */
+function summary(){
+  const L=last;return `Calibrage comtoise — ${new Date().toLocaleString('fr-FR')}
+BPH théorique : ${L.theo?L.theo.toFixed(2):'—'}
+BPH mesuré : ${fmt(L.bph,2)} | BPM : ${fmt(L.bpm,3)}
+Marche : ${L.rate!=null?(L.rate*86400).toFixed(1)+' s/jour':'—'}
+Régularité : ${L.regPct!=null?L.regPct.toFixed(0)+' % dans ±'+P.sRegTol+' %':'—'} (σ ${fmt(L.sig,2)} %)
+Défaut de repère : ${L.beatErr!=null?(L.beatErr*1000).toFixed(1)+' ms':'—'}
+Battements : ${beats.length}, parasites rejetés : ${rejCount}`}
+$('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(summary());$('bCopy').textContent='Copié ✓'}catch(e){$('bCopy').textContent='Copie refusée'}setTimeout(()=>$('bCopy').textContent='Copier le résumé',1500)};
+$('bCsv').onclick=()=>{
+  let csv='temps_s;intervalle_ms;type;ecart_ref_pct\n';const T=refPeriod();
+  intervals.forEach(iv=>csv+=`${iv.t.toFixed(5)};${(iv.dt*1000).toFixed(3)};${iv.par?'tic-tac':'tac-tic'};${T?((iv.dt/T-1)*100).toFixed(3):''}\n`);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv.replace(/\./g,',').replace(/temps_s/,'temps_s')],{type:'text/csv'}));
+  a.download='comtoise_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv';a.click();
+};
+
+/* =====================================================================
+   COMTOISES MULTIPLES (IndexedDB : profils + photos)
+   ===================================================================== */
+const DB={db:null,mem:{clocks:new Map(),photos:new Map()},
+  async open(){try{this.db=await new Promise((ok,ko)=>{const r=indexedDB.open('comtoise',1);
+    r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('clocks',{keyPath:'id'});const ph=d.createObjectStore('photos',{keyPath:'id'});ph.createIndex('clock','clockId')};
+    r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}catch(e){this.db=null}},
+  _tx(st,mode,fn){return new Promise((ok,ko)=>{const t=this.db.transaction(st,mode),s=t.objectStore(st),r=fn(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ko(t.error)})},
+  async all(st){if(!this.db)return[...this.mem[st].values()];return this._tx(st,'readonly',s=>s.getAll())},
+  async put(st,o){if(!this.db){this.mem[st].set(o.id,o);return}return this._tx(st,'readwrite',s=>s.put(o))},
+  async del(st,id){if(!this.db){this.mem[st].delete(id);return}return this._tx(st,'readwrite',s=>s.delete(id))},
+  async photosOf(cid){return (await this.all('photos')).filter(p=>p.clockId===cid).sort((a,b)=>a.created-b.created)}
+};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let clocks=[],cur=null,saveTimer=null;
+function saveCur(){if(!cur)return;cur.gear=gear;clearTimeout(saveTimer);saveTimer=setTimeout(()=>DB.put('clocks',cur),300)}
+const EMPTY_GEAR={rev:1,esc:0,bpt:2,stages:[]};
+function newClock(name,from,g0){return{id:uid(),name,gear:JSON.parse(JSON.stringify(from?from.gear:(g0||EMPTY_GEAR))),set:from?{...from.set}:{...DEFAULT_SET},history:[],created:Date.now()}}
+async function initClocks(){
+  await DB.open();
+  clocks=(await DB.all('clocks')).sort((a,b)=>a.created-b.created);
+  if(!clocks.length){ // reprise des anciens réglages éventuels
+    const c=newClock('Ma comtoise',null,PRESET);const g=store.get('gear',null),st=store.get('set',null);if(g)c.gear=g;if(st)c.set={...DEFAULT_SET,...st};
+    clocks.push(c);await DB.put('clocks',c);
+  }
+  const want=store.get('cur',null);await selectClock(clocks.find(c=>c.id===want)?want:clocks[0].id);
+}
+function fillClockSel(){$('clkSel').innerHTML=clocks.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');if(cur)$('clkSel').value=cur.id}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+async function selectClock(id){
+  if(running)stop();resetData();
+  cur=clocks.find(c=>c.id===id);store.set('cur',id);fillClockSel();
+  gear=cur.gear;$('gRev').value=gear.rev;$('gEsc').value=gear.esc;$('gBpt').value=gear.bpt;$('gG').value=gear.g||9.81;
+  const st={...DEFAULT_SET,...cur.set};SET_IDS.forEach(k=>$(k).value=st[k]);readSet();
+  drawStages();calcGear();updateStats();
+  photo=null;await loadPhotos();
+}
+$('clkSel').onchange=e=>selectClock(e.target.value);
+$('clkMenu').onclick=e=>{e.stopPropagation();$('menu').classList.toggle('on')};
+document.addEventListener('click',()=>$('menu').classList.remove('on'));
+$('menu').onclick=async e=>{
+  const a=e.target.dataset.a;if(!a)return;$('menu').classList.remove('on');
+  if(a==='new'||a==='dup'){const n=prompt(a==='new'?'Nom de la nouvelle comtoise :':'Nom de la copie :',a==='dup'?cur.name+' (copie)':'');if(!n)return;
+    const c=newClock(n.trim(),a==='dup'?cur:null);clocks.push(c);await DB.put('clocks',c);await selectClock(c.id)}
+  if(a==='ren'){const n=prompt('Nouveau nom :',cur.name);if(!n)return;cur.name=n.trim();await DB.put('clocks',cur);fillClockSel()}
+  if(a==='del'){if(clocks.length<2){alert('Il faut garder au moins une comtoise.');return}
+    if(!confirm('Supprimer « '+cur.name+' », ses photos et son historique ? Action définitive.'))return;
+    for(const p of await DB.photosOf(cur.id))await DB.del('photos',p.id);await DB.del('clocks',cur.id);
+    clocks=clocks.filter(c=>c!==cur);await selectClock(clocks[0].id)}
+  if(a==='exp'){const data={app:'comtoise-calibre',version:1,date:new Date().toISOString(),clocks:await DB.all('clocks'),photos:await DB.all('photos')};
+    dl(new Blob([JSON.stringify(data)],{type:'application/json'}),'comtoises_sauvegarde_'+new Date().toISOString().slice(0,10)+'.json')}
+  if(a==='imp')$('impFile').click();
+};
+$('impFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value='';
+  try{const d=JSON.parse(await f.text());if(d.app!=='comtoise-calibre')throw new Error('fichier non reconnu');
+    for(const c of d.clocks||[])await DB.put('clocks',c);for(const p of d.photos||[])await DB.put('photos',p);
+    clocks=(await DB.all('clocks')).sort((a,b)=>a.created-b.created);fillClockSel();
+    alert((d.clocks||[]).length+' comtoise(s) et '+(d.photos||[]).length+' photo(s) importées.');await selectClock(cur.id)}
+  catch(err){alert('Import impossible : '+err.message)}
+};
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+
+/* =====================================================================
+   COMPTAGE ASSISTÉ DES DENTS
+   ===================================================================== */
+let photos=[],photo=null,img=null,gray=null,IW=0,IH=0,tool='pts';
+const V={s:1,ox:0,oy:0};const cPh=$('cPh'),cStrip=$('cStrip');
+const HELP={pts:'Touchez 3 à 6 <b>pointes de dents</b> bien réparties sur le tour (5 ou plus corrigent la perspective). Le comptage se lance automatiquement ; ajustez ensuite le rayon de lecture si besoin.',
+  edit:'Vérifiez les marques jaunes (zoomez). Touchez une marque pour la <b>retirer</b>, ou un endroit sans marque sur le cercle pour <b>ajouter</b> une dent.',
+  man:'Touchez chaque dent (ou aile de pignon) une par une : elle reçoit un numéro. Touchez un numéro pour le retirer.',
+  arc:'Pour une roue en partie cachée : touchez le <b>centre</b> de l\'axe (inutile si le cercle des pointes est déjà ajusté), puis deux dents A et B. Indiquez combien de dents les séparent.',
+  pan:'Faites glisser pour déplacer la photo. Pincez à deux doigts pour zoomer (fonctionne dans tous les outils).'};
+async function loadPhotos(){photos=await DB.photosOf(cur.id);renderThumbs();if(photo&&!photos.find(p=>p.id===photo.id))photo=null;if(!photo&&photos.length)await openPhoto(photos[photos.length-1].id);else if(!photos.length){$('edCard').style.display='none';$('resCard').style.display='none'}}
+function renderThumbs(){
+  $('phList').innerHTML=photos.length?photos.map(p=>`<div class="th${photo&&p.id===photo.id?' sel':''}" data-id="${p.id}"><img src="${p.data}" alt=""><div>${esc(p.label||'sans nom')}${p.count?' · <b style="color:var(--acc)">'+p.count+'</b>':''}</div></div>`).join(''):'<div class="mut">Aucune photo pour cette comtoise.</div>';
+  $('phList').querySelectorAll('.th').forEach(d=>d.onclick=()=>openPhoto(d.dataset.id));
+}
+async function addFiles(files){
+  for(const f of files){
+    const bmp=await new Promise((ok,ko)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=ko;im.src=URL.createObjectURL(f)});
+    const k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const p={id:uid(),clockId:cur.id,data:c.toDataURL('image/jpeg',0.86),label:'',pts:[],rf:0.97,marks:[],manual:[],arc:{c:null,a:null,b:null,k:10},mode:'auto',count:0,created:Date.now()};
+    await DB.put('photos',p);photos.push(p);photo=p;
+  }
+  renderThumbs();await openPhoto(photo.id);
+}
+$('phCam').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+$('phPick').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+async function openPhoto(id){
+  photo=photos.find(p=>p.id===id);if(!photo)return;
+  img=await new Promise(ok=>{const im=new Image();im.onload=()=>ok(im);im.src=photo.data});
+  IW=img.width;IH=img.height;const c=document.createElement('canvas');c.width=IW;c.height=IH;const g=c.getContext('2d');g.drawImage(img,0,0);
+  const d=g.getImageData(0,0,IW,IH).data;gray=new Float32Array(IW*IH);for(let i=0;i<IW*IH;i++)gray[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  $('edCard').style.display='';$('resCard').style.display='';$('phLabel').value=photo.label||'';$('rf').value=Math.round(photo.rf*200)/2;
+  setTool(photo.mode==='man'?'man':photo.mode==='arc'?'arc':(photo.pts.length>=3?'edit':'pts'));
+  renderThumbs();phShow();fitView();computeEll();redraw();fillTargets();
+}
+function phShow(){if(!img)return;const dpr=window.devicePixelRatio||1;[cPh,cStrip].forEach(c=>{c.width=c.clientWidth*dpr;c.height=c.clientHeight*dpr});redraw()}
+window.addEventListener('resize',phShow);
+function fitView(){const W=cPh.width,H=cPh.height;if(!W)return;V.s=Math.min(W/IW,H/IH);V.ox=(W-IW*V.s)/2;V.oy=(H-IH*V.s)/2}
+function zoomAt(f,cx,cy){V.ox=cx-(cx-V.ox)*f;V.oy=cy-(cy-V.oy)*f;V.s*=f;redraw()}
+$('zIn').onclick=()=>zoomAt(1.5,cPh.width/2,cPh.height/2);$('zOut').onclick=()=>zoomAt(1/1.5,cPh.width/2,cPh.height/2);$('zFit').onclick=()=>{fitView();redraw()};
+function setTool(t){tool=t;document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('help').innerHTML=HELP[t];
+  $('arcBox').style.display=t==='arc'?'':'none';if(photo&&t!=='pan'&&t!=='pts'&&t!=='edit'){photo.mode=t}else if(photo&&(t==='pts'||t==='edit'))photo.mode='auto';updateCount()}
+document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>{setTool(b.dataset.t);redraw()});
+$('phLabel').oninput=()=>{photo.label=$('phLabel').value;savePhoto();renderThumbs()};
+$('phDel').onclick=async()=>{if(!confirm('Supprimer cette photo ?'))return;await DB.del('photos',photo.id);photo=null;img=null;await loadPhotos()};
+$('rf').oninput=()=>{photo.rf=$('rf').value/100;photo.rfManual=true;autoCount();redraw();savePhoto()};
+$('rfAuto').onclick=()=>{photo.rfManual=false;autoCount();redraw();savePhoto()};
+$('arcK').oninput=()=>{photo.arc.k=+$('arcK').value;updateCount();savePhoto()};
+$('ptUndo').onclick=()=>{
+  if(tool==='man')photo.manual.pop();
+  else if(tool==='arc'){const a=photo.arc;if(a.b)a.b=null;else if(a.a)a.a=null;else a.c=null}
+  else{photo.pts.pop();computeEll();autoCount()}
+  updateCount();redraw();savePhoto()};
+let phSaveT=null;function savePhoto(){clearTimeout(phSaveT);phSaveT=setTimeout(()=>DB.put('photos',photo),300)}
+
+/* ---- géométrie : ajustement cercle / ellipse ---- */
+let ell=null;
+function solve(M,v){const n=v.length,A=M.map((r,i)=>[...r,v[i]]);
+  for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];if(Math.abs(A[i][i])<1e-12)return null;
+    for(let r=0;r<n;r++)if(r!==i){const f=A[r][i]/A[i][i];for(let c=i;c<=n;c++)A[r][c]-=f*A[i][c]}}
+  return A.map((r,i)=>r[n]/r[i])}
+function lsq(rows,rhs){const n=rows[0].length,M=[...Array(n)].map(()=>Array(n).fill(0)),v=Array(n).fill(0);
+  rows.forEach((r,k)=>{for(let i=0;i<n;i++){v[i]+=r[i]*rhs[k];for(let j=0;j<n;j++)M[i][j]+=r[i]*r[j]}});return solve(M,v)}
+function fitCircle(P){const s=lsq(P.map(p=>[p[0],p[1],1]),P.map(p=>-(p[0]*p[0]+p[1]*p[1])));if(!s)return null;
+  const cx=-s[0]/2,cy=-s[1]/2,r=Math.sqrt(cx*cx+cy*cy-s[2]);return isFinite(r)?{cx,cy,a:r,b:r,th:0}:null}
+function fitEllipse(P){
+  const mx=P.reduce((a,p)=>a+p[0],0)/P.length,my=P.reduce((a,p)=>a+p[1],0)/P.length;
+  const sc=Math.sqrt(P.reduce((a,p)=>a+(p[0]-mx)**2+(p[1]-my)**2,0)/P.length);
+  const Q=P.map(p=>[(p[0]-mx)/sc,(p[1]-my)/sc]);
+  const s=lsq(Q.map(([x,y])=>[x*x,x*y,y*y,x,y]),Q.map(()=>1));if(!s)return null;
+  const [A,B,C,D,E]=s;const det=4*A*C-B*B;if(det<=0)return null;
+  const x0=(B*E-2*C*D)/det,y0=(B*D-2*A*E)/det,G=A*x0*x0+B*x0*y0+C*y0*y0+D*x0+E*y0-1;
+  const th=0.5*Math.atan2(B,A-C),c=Math.cos(th),si=Math.sin(th);
+  const l1=A*c*c+B*c*si+C*si*si,l2=A*si*si-B*c*si+C*c*c;
+  const a=Math.sqrt(-G/l1),b=Math.sqrt(-G/l2);if(!isFinite(a)||!isFinite(b))return null;
+  const e={cx:mx+x0*sc,cy:my+y0*sc,a:a*sc,b:b*sc,th};
+  if(Math.max(e.a,e.b)/Math.min(e.a,e.b)>2.5)return null; // trop déformée : probablement de mauvais points
+  return e}
+function computeEll(){const P=photo.pts;ell=null;if(P.length>=5)ell=fitEllipse(P);if(!ell&&P.length>=3)ell=fitCircle(P);}
+function ePt(t,f){const c=Math.cos(ell.th),s=Math.sin(ell.th),u=f*ell.a*Math.cos(t),v=f*ell.b*Math.sin(t);return[ell.cx+u*c-v*s,ell.cy+u*s+v*c]}
+function eInv(x,y){const c=Math.cos(ell.th),s=Math.sin(ell.th),dx=x-ell.cx,dy=y-ell.cy,u=(dx*c+dy*s)/ell.a,v=(-dx*s+dy*c)/ell.b;return{t:(Math.atan2(v,u)+2*Math.PI)%(2*Math.PI),f:Math.hypot(u,v)}}
+function gAt(x,y){if(x<0||y<0||x>=IW-1||y>=IH-1)return NaN;const i=x|0,j=y|0,fx=x-i,fy=y-j,k=j*IW+i;
+  return gray[k]*(1-fx)*(1-fy)+gray[k+1]*fx*(1-fy)+gray[k+IW]*(1-fx)*fy+gray[k+IW+1]*fx*fy}
+
+/* ---- comptage automatique ---- */
+const NS=2048;let prof=null,spec=null,auto=null;
+function circAvg(a,w){const n=a.length,o=new Float32Array(n);let s=0;const h=w>>1;for(let i=-h;i<=h;i++)s+=a[(i+n)%n];
+  for(let i=0;i<n;i++){o[i]=s/(2*h+1);s+=a[(i+h+1)%n]-a[(i-h+n)%n]}return o}
+const COS=new Float32Array(NS),SIN=new Float32Array(NS);for(let i=0;i<NS;i++){COS[i]=Math.cos(2*Math.PI*i/NS);SIN[i]=Math.sin(2*Math.PI*i/NS)}
+function analyse(rf){ // profil de luminosité le long de l'ellipse au rayon rf, spectre, pic le plus net
+  const raw=new Float32Array(NS);let rim=0,rimN=0;
+  for(let i=0;i<NS;i++){const t=i/NS*2*Math.PI;let s=0,n=0;
+    for(let f=rf-0.015;f<=rf+0.0151;f+=0.005){const[x,y]=ePt(t,f),v=gAt(x,y);if(!isNaN(v)){s+=v;n++}}
+    raw[i]=n?s/n:NaN;const[x2,y2]=ePt(t,rf-0.12),v2=gAt(x2,y2);if(!isNaN(v2)){rim+=v2;rimN++}}
+  let mean=0,cnt=0;for(const v of raw)if(!isNaN(v)){mean+=v;cnt++}if(cnt<NS*0.6)return null;mean/=cnt;
+  for(let i=0;i<NS;i++)if(isNaN(raw[i]))raw[i]=mean;
+  const trend=circAvg(raw,NS/16|0),pr=raw.map((v,i)=>v-trend[i]);
+  const sp=new Float32Array(402);for(let k=5;k<=401;k++){let re=0,im=0;for(let i=0,j=0;i<NS;i++,j=(j+k)%NS){re+=pr[i]*COS[j];im+=pr[i]*SIN[j]}sp[k]=Math.hypot(re,im)}
+  // netteté : (pic + meilleur voisin) / médiane du voisinage large (hors pic ±3)
+  let best=0,k1=0;
+  for(let k=6;k<=399;k++){if(sp[k]<sp[k-1]||sp[k]<sp[k+1])continue;const bg=[];
+    for(let j=k-25;j<=k+25;j++)if(Math.abs(j-k)>=4&&j>=5&&j<=401)bg.push(sp[j]);bg.sort((x,y)=>x-y);
+    const pr=(sp[k]+Math.max(sp[k-1],sp[k+1]))/(bg[bg.length>>1]||1);if(pr>best){best=pr;k1=k}}
+  return{rf,raw,pr,sp,k1,prom:best,sign:(rimN&&rim/rimN<mean)?-1:1}
+}
+function autoCount(){
+  auto=null;prof=null;if(!ell){photo.marks=[];updateCount();return}
+  let R=null;
+  if(photo.rfManual)R=analyse(photo.rf);
+  else for(let rf=0.86;rf<=1.06;rf+=0.01){const r=analyse(rf);if(r&&(!R||r.prom>R.prom))R=r}
+  if(!R||!R.k1){photo.marks=[];updateCount();return}
+  photo.rf=Math.round(R.rf*1000)/1000;$('rf').value=photo.rf*100;$('rfV').textContent=(photo.rf*100).toFixed(0)+' %'+(photo.rfManual?'':' (auto)');
+  prof=R.pr;const sp=R.sp,k1=R.k1;
+  const a=sp[k1-1],b=sp[k1],c=sp[k1+1],kf=k1+0.5*(a-c)/(a-2*b+c||1),alt=kf>k1?k1+1:k1-1;
+  const pitch=NS/k1,sm=circAvg(prof.map(v=>v*R.sign),Math.max(1,pitch/5|0)),marks=[],h=Math.max(2,pitch*0.45|0);
+  for(let i=0;i<NS;i++){let ok=sm[i]>0;for(let j=-h;j<=h&&ok;j++)if(j&&sm[(i+j+NS)%NS]>sm[i])ok=false;if(ok)marks.push(i/NS*2*Math.PI)}
+  auto={k:k1,kf,alt,conf:R.prom,nMarks:marks.length};photo.marks=marks;updateCount();
+}
+function updateCount(){
+  if(!photo)return;let n=0,info='';
+  if(tool==='man'||photo.mode==='man'){n=photo.manual.length;info='comptage manuel'}
+  else if(tool==='arc'||photo.mode==='arc'){const r=arcResult();n=r?Math.round(r.N):0;info=r?`${r.N.toFixed(2)} dents estimées (angle ${r.ang.toFixed(1)}° pour ${photo.arc.k} dents)${Math.abs(r.N-Math.round(r.N))>0.25?' — <b style="color:var(--bad)">imprécis, vérifiez</b>':''}`:'touchez le centre puis deux dents'}
+  else if(ell){n=photo.marks.length;
+    if(auto){const q=auto.conf>8?'bonne':auto.conf>4?'moyenne':'faible';
+      info=`analyse : <b>${auto.k}</b> (fréquence ${auto.kf.toFixed(2)}, sinon ${auto.alt}) · confiance ${q} · marques : ${n}`;
+      if(n!==auto.k)info+=` — <b style="color:var(--bad)">les marques ne correspondent pas à l'analyse : corrigez</b>`}}
+  else info=`touchez encore ${3-photo.pts.length} pointe(s)`;
+  $('tCount').textContent=n||'—';$('tInfo').innerHTML=info;
+  if(photo.count!==n){photo.count=n;savePhoto();renderThumbs()}
+}
+function arcResult(){const A=photo.arc;if(!A.a||!A.b||!(A.k>0))return null;let ang;
+  if(ell){let d=Math.abs(eInv(...A.a).t-eInv(...A.b).t);if(d>Math.PI)d=2*Math.PI-d;ang=d}
+  else{if(!A.c)return null;let d=Math.abs(Math.atan2(A.a[1]-A.c[1],A.a[0]-A.c[0])-Math.atan2(A.b[1]-A.c[1],A.b[0]-A.c[0]));if(d>Math.PI)d=2*Math.PI-d;ang=d}
+  return{N:A.k*2*Math.PI/ang,ang:ang*180/Math.PI}}
+
+/* ---- interactions (toucher, pincer) ---- */
+const ptrs=new Map();let gest=null;
+function cpos(e){const r=cPh.getBoundingClientRect(),k=cPh.width/r.width;return[(e.clientX-r.left)*k,(e.clientY-r.top)*k]}
+const toImg=([x,y])=>[(x-V.ox)/V.s,(y-V.oy)/V.s];
+cPh.addEventListener('pointerdown',e=>{cPh.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,cpos(e));
+  if(ptrs.size===2){const[a,b]=[...ptrs.values()];gest={pinch:1,d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]}}
+  else gest={start:cpos(e),last:cpos(e),moved:false}});
+cPh.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)||!gest)return;const p=cpos(e);ptrs.set(e.pointerId,p);
+  if(gest.pinch&&ptrs.size===2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    V.ox+=m[0]-gest.m[0];V.oy+=m[1]-gest.m[1];zoomAt(d/gest.d,m[0],m[1]);gest.d=d;gest.m=m;return}
+  if(Math.hypot(p[0]-gest.start[0],p[1]-gest.start[1])>10*(window.devicePixelRatio||1))gest.moved=true;
+  if(tool==='pan'&&gest.moved){V.ox+=p[0]-gest.last[0];V.oy+=p[1]-gest.last[1];redraw()}gest.last=p});
+cPh.addEventListener('pointerup',e=>{const wasPinch=gest&&gest.pinch;ptrs.delete(e.pointerId);
+  if(wasPinch){if(!ptrs.size)gest=null;return}
+  if(gest&&!gest.moved&&tool!=='pan')tap(toImg(cpos(e)));gest=null});
+cPh.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);gest=null});
+cPh.addEventListener('wheel',e=>{e.preventDefault();const p=cpos(e);zoomAt(e.deltaY<0?1.2:1/1.2,p[0],p[1])},{passive:false});
+function tap(p){
+  const near=12/V.s;
+  if(tool==='pts'){const i=photo.pts.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<near);if(i>=0)photo.pts.splice(i,1);else photo.pts.push(p);computeEll();autoCount()}
+  else if(tool==='edit'){if(!ell)return;const {t,f}=eInv(...p);if(Math.abs(f-photo.rf)>0.12)return;
+    const pitch=2*Math.PI/Math.max(photo.marks.length,1);let bi=-1,bd=1e9;
+    photo.marks.forEach((m,i)=>{let d=Math.abs(m-t);d=Math.min(d,2*Math.PI-d);if(d<bd){bd=d;bi=i}});
+    if(bi>=0&&bd<pitch*0.35)photo.marks.splice(bi,1);else{photo.marks.push(t);photo.marks.sort((a,b)=>a-b)}updateCount()}
+  else if(tool==='man'){const i=photo.manual.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<near);if(i>=0)photo.manual.splice(i,1);else photo.manual.push(p);updateCount()}
+  else if(tool==='arc'){const A=photo.arc;if(!ell&&!A.c)A.c=p;else if(!A.a)A.a=p;else if(!A.b)A.b=p;else{A.a=p;A.b=null}updateCount()}
+  redraw();savePhoto()}
+
+/* ---- dessin ---- */
+function redraw(){
+  if(!img||!cPh.width)return;const g=cPh.getContext('2d'),W=cPh.width,H=cPh.height,dpr=window.devicePixelRatio||1;
+  g.clearRect(0,0,W,H);g.drawImage(img,V.ox,V.oy,IW*V.s,IH*V.s);
+  const S=([x,y])=>[x*V.s+V.ox,y*V.s+V.oy];
+  const dot=(p,r,col,txt)=>{const[x,y]=S(p);g.fillStyle=col;g.strokeStyle='#000';g.lineWidth=1.5*dpr;g.beginPath();g.arc(x,y,r*dpr,0,7);g.fill();g.stroke();
+    if(txt!=null){g.font='bold '+(11*dpr)+'px sans-serif';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=3*dpr;g.strokeText(txt,x+6*dpr,y-6*dpr);g.fillText(txt,x+6*dpr,y-6*dpr)}};
+  if(ell){
+    const ring=(f,col,w,dash)=>{g.strokeStyle=col;g.lineWidth=w*dpr;g.setLineDash(dash||[]);g.beginPath();for(let i=0;i<=180;i++){const[x,y]=S(ePt(i/180*2*Math.PI,f));i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();g.setLineDash([])};
+    if(photo.mode==='auto'||tool==='pts'||tool==='edit'){ring(1,'rgba(255,255,255,.6)',1,[4*dpr,4*dpr]);ring(photo.rf,'rgba(217,164,65,.9)',1.5)}
+    const[cx,cy]=S([ell.cx,ell.cy]);g.strokeStyle='#d9a441';g.lineWidth=1.5*dpr;g.beginPath();g.moveTo(cx-8*dpr,cy);g.lineTo(cx+8*dpr,cy);g.moveTo(cx,cy-8*dpr);g.lineTo(cx,cy+8*dpr);g.stroke();
+    if(photo.mode==='auto'||tool==='edit'){const every=V.s*Math.max(ell.a,ell.b)*2*Math.PI/Math.max(photo.marks.length,1)>26*dpr?1:5;
+      photo.marks.forEach((t,i)=>dot(ePt(t,photo.rf+0.01),3.2,'#ffd54a',(i+1)%every===0||i===0?String(i+1):null))}
+  }
+  if(tool==='pts'||photo.mode==='auto')photo.pts.forEach(p=>dot(p,5,'#5fb3d9'));
+  if(tool==='man'||photo.mode==='man')photo.manual.forEach((p,i)=>dot(p,6,'#6cc17a',String(i+1)));
+  if(tool==='arc'||photo.mode==='arc'){const A=photo.arc,c=ell?[ell.cx,ell.cy]:A.c;
+    if(c)dot(c,5,'#e08a5a','centre');
+    [['A',A.a],['B',A.b]].forEach(([n,p])=>{if(!p)return;dot(p,6,'#e08a5a',n);if(c){const[x0,y0]=S(c),[x1,y1]=S(p);g.strokeStyle='#e08a5a';g.lineWidth=1.5*dpr;g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke()}})}
+  drawStrip();
+}
+function drawStrip(){
+  const g=cStrip.getContext('2d'),W=cStrip.width,H=cStrip.height;g.fillStyle='#0f0c09';g.fillRect(0,0,W,H);
+  if(!ell)return;const im=g.createImageData(W,H);const f0=photo.rf+0.06,f1=photo.rf-0.14;
+  for(let x=0;x<W;x++){const t=x/W*2*Math.PI;for(let y=0;y<H;y++){const[px,py]=ePt(t,f0+(f1-f0)*y/H),v=gAt(px,py),k=(y*W+x)*4;im.data[k]=im.data[k+1]=im.data[k+2]=isNaN(v)?0:v;im.data[k+3]=255}}
+  g.putImageData(im,0,0);
+  const yr=(0.06)/(0.2)*H;g.strokeStyle='rgba(217,164,65,.8)';g.beginPath();g.moveTo(0,yr);g.lineTo(W,yr);g.stroke();
+  g.strokeStyle='#ffd54a';g.lineWidth=1;photo.marks.forEach(t=>{const x=t/(2*Math.PI)*W;g.beginPath();g.moveTo(x,0);g.lineTo(x,H*0.18);g.stroke()});
+}
+
+/* ---- envoi vers l'onglet Engrenages ---- */
+function fillTargets(){
+  const o=[`<option value="esc">R1 · roue d'échappement (${gear.esc})</option>`],S=gear.stages.length;
+  for(let i=S-1;i>=0;i--){const s=gear.stages[i];o.push(`<option value="${i}:b">P${S-i} · pignon axe ${S-i} (${s.b})</option>`,`<option value="${i}:a">R${S-i+1} · roue axe ${S-i+1}${i===0?' (roue des minutes)':''} (${s.a})</option>`)}$('tTarget').innerHTML=o.join('');
+}
+$('tUse').onclick=()=>{
+  const n=photo&&photo.count;if(!n){alert('Pas encore de nombre de dents.');return}
+  const v=$('tTarget').value;
+  if(v==='esc'){gear.esc=n;$('gEsc').value=n}else{const[i,s]=v.split(':');gear.stages[+i][s]=n}
+  drawStages();calcGear();fillTargets();$('tUse').textContent='✓ Enregistré';setTimeout(()=>$('tUse').textContent='→ Engrenages',1500);
+};
+const _drawStages=drawStages;drawStages=function(){_drawStages();if(photo)fillTargets()};
+
+initClocks();
+// application installable : fonctionne hors connexion une fois ouverte
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+</script>
+</body>
+</html>

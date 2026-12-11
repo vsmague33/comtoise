@@ -1,0 +1,16 @@
+{
+  "name": "Calibrage Comtoise",
+  "short_name": "Comtoise",
+  "description": "Calibrage d'horloges comtoises : BPH théorique, détection du tic-tac au micro, réglage du repère et du balancier.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14110d",
+  "theme_color": "#14110d",
+  "lang": "fr",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
