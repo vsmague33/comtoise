@@ -85,6 +85,10 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
     <div class="gauge"><i id="gBe"></i></div>
     <div class="gl"><span>tac→tic plus long</span><span>±5 %</span><span>tic→tac plus long</span></div>
     <div class="diag" id="dBe">—</div>
+    <div style="margin-top:8px"><canvas id="cPend" style="height:210px"></canvas>
+    <div class="row" style="margin-top:6px"><button id="bFlip" style="flex:1">⇄ Inverser le sens du balancier</button></div>
+    <div class="mut">Ce balancier est calé sur vos tic-tac, vu de face (gauche / droite = les vôtres). S'il oscille à contre-sens du vrai balancier, appuyez sur le bouton jusqu'à ce qu'ils soient ensemble. Le sens est à refaire à chaque démarrage de l'écoute.</div>
+    <div class="diag" id="dSide"></div></div>
     <div class="mut" style="margin-top:12px"><b style="color:var(--tx)">2. Avance ou retard ?</b> (longueur du balancier)</div>
     <div class="diag" id="dRate">—</div>
   </div>
@@ -169,7 +173,7 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
       <div><label>Mode de seuil</label><select id="sMode"><option value="rel">Relatif au bruit de fond</option><option value="abs">Absolu (dBFS)</option></select></div>
       <div><label id="lThr">Seuil (dB au-dessus du bruit)</label><input id="sThr" type="number" step="0.5" value="12"></div>
       <div><label>Temps mort après un pic (ms)</label><input id="sDead" type="number" value="60"></div>
-      <div><label>Fenêtre d'analyse pic (ms)</label><input id="sPk" type="number" value="15"></div>
+      <div><label>Durée max d'un pic (ms)</label><input id="sPk" type="number" value="30"></div>
     </div>
   </div>
   <div class="card">
@@ -188,7 +192,13 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
     <div class="grid2">
       <div><label>Moyenne glissante (intervalles)</label><input id="sN" type="number" value="60"></div>
       <div><label>Tolérance régularité (± %)</label><input id="sRegTol" type="number" step="0.1" value="1"></div>
+      <div><label>Convention de calage</label><select id="sSens"><option value="0">Relever le côté où le balancier passe le plus de temps</option><option value="1">Relever l'autre côté</option></select></div>
     </div>
+  </div>
+  <div class="card">
+    <h2>À propos</h2>
+    <div>Calibrage Comtoise — version <b id="appVer"></b></div>
+    <div class="mut" id="appInfo" style="margin-top:4px"></div>
   </div>
   <div class="card">
     <h2>Simulateur</h2>
@@ -338,7 +348,7 @@ $('bAdd').onclick=()=>{gear.stages.unshift({n:'',a:60,b:8});drawStages();calcGea
 $('bPreset').onclick=()=>{if(!confirm('Remplacer les engrenages de « '+cur.name+' » par ceux de la comtoise d\'origine (36/72, 90/8, 72/7, 31) ?'))return;gear=JSON.parse(JSON.stringify(PRESET));cur.gear=gear;$('gRev').value=1;$('gEsc').value=31;$('gBpt').value=2;drawStages();calcGear()};
 
 /* ---------- réglages ---------- */
-const SET_IDS=['sUseGear','sBpm0','sHp','sLp','sGain','sSrc','sMode','sThr','sDead','sPk','sWin','sTol','sRef','sResync','sN','sRegTol','mBph','mAsym','mJit','mPar'];
+const SET_IDS=['sSens','sUseGear','sBpm0','sHp','sLp','sGain','sSrc','sMode','sThr','sDead','sPk','sWin','sTol','sRef','sResync','sN','sRegTol','mBph','mAsym','mJit','mPar'];
 const DEFAULT_SET={};SET_IDS.forEach(id=>{DEFAULT_SET[id]=$(id).value;$(id).addEventListener('change',onSet);$(id).addEventListener('input',onSet)});
 const P={};
 function readSet(){SET_IDS.forEach(id=>{const e=$(id);P[id]=e.tagName==='SELECT'?e.value:+e.value});
@@ -349,19 +359,23 @@ readSet();
 /* ---------- audio ---------- */
 const WORKLET=`
 class Det extends AudioWorkletProcessor{
- constructor(){super();this.n=0;this.env=0;this.noise=1e-3;this.dec=Math.exp(-1/(0.002*sampleRate));this.ms=0;
+ constructor(){super();this.n=0;this.env=0;this.noise=1e-3;this.quiet=0;this.dec=Math.exp(-1/(0.002*sampleRate));this.ms=0;
   this.last=-1e12;this.pend=false;this.on=0;this.pk=0;this.bMax=0;this.bCnt=0;this.buf=[];
-  this.p={mode:'rel',thr:12,dead:0.06,pkw:0.015};this.port.onmessage=e=>Object.assign(this.p,e.data);}
+  this.p={mode:'rel',thr:12,dead:0.06,pkw:0.03};this.port.onmessage=e=>Object.assign(this.p,e.data);}
  thr(){return this.p.mode==='rel'?this.noise*Math.pow(10,this.p.thr/20):Math.pow(10,this.p.thr/20)}
  process(inp){const x=inp[0]&&inp[0][0];if(!x)return true;const sr=sampleRate;let th=this.thr(),sum=0;
   for(let i=0;i<x.length;i++){this.ms=this.ms*this.dec+x[i]*x[i]*(1-this.dec);const e=this.env=Math.sqrt(this.ms);sum+=e;
    if(e>this.bMax)this.bMax=e;
-   if(this.pend){if(e>this.pk)this.pk=e;if(this.n-this.on>this.p.pkw*sr){this.pend=false;this.port.postMessage({pk:1,t:this.on/sr,amp:this.pk})}}
-   else if(e>th&&this.n-this.last>this.p.dead*sr){this.pend=true;this.on=this.n;this.last=this.n;this.pk=e}
+   if(this.pend){if(e>this.pk){this.pk=e;this.pkn=this.n}
+    if(this.n-this.on>this.p.pkw*sr||(this.n-this.pkn>0.002*sr&&e<this.pk*0.4)){this.pend=false;this.port.postMessage({pk:1,t:this.pkn/sr,amp:this.pk})}}
+   else if(e>th&&this.n-this.last>this.p.dead*sr){this.pend=true;this.on=this.n;this.last=this.n;this.pk=e;this.pkn=this.n}
    this.n++;
-   if(++this.bCnt>=256){this.buf.push(this.n/sr,this.bMax);this.bMax=0;this.bCnt=0;
+   if(++this.bCnt>=256){this.buf.push((this.n-128)/sr,this.bMax);this.bMax=0;this.bCnt=0;
     if(this.buf.length>=16){this.port.postMessage({blk:this.buf,noise:this.noise,thr:th});this.buf=[]}}}
-  const m=sum/x.length;if(!this.pend&&this.n-this.last>0.04*sr){this.noise+=(m-this.noise)*(m<this.noise?0.05:0.003);if(this.noise<1e-6)this.noise=1e-6}
+  const m=sum/x.length;
+  if(this.n<1.5*sr){this.noise+=(m-this.noise)*0.05} // mise en route : adaptation rapide
+  else if(!this.pend&&this.n-this.last>0.3*sr&&m<this.noise*2.5){this.noise+=(m-this.noise)*(m<this.noise?0.02:0.002)} // calme seulement, hors queue de son
+  if(this.noise<1e-6)this.noise=1e-6;
   return true}}
 registerProcessor('det',Det);`;
 let ctx=null,stream=null,srcNode=null,hp=null,lp=null,gain=null,det=null,running=false,wakeLock=null;
@@ -426,9 +440,9 @@ $('bGo').onclick=()=>running?stop():start();
 $('bRaz').onclick=()=>{resetData();updateStats()};
 
 /* ---------- traitement des battements ---------- */
-let blocks=[],nowT=0,noiseLv=1e-3,thrLv=1e-2;
+let wall0=0,blocks=[],nowT=0,noiseLv=1e-3,thrLv=1e-2;
 let beats=[],rejected=[],intervals=[],idx=0,missed=0,rejCount=0,consecRej=0;
-function resetData(){cand=null;boot=[];lost=false;beats=[];rejected=[];intervals=[];idx=0;missed=0;rejCount=0;consecRej=0}
+function resetData(){pFlip=false;cand=null;boot=[];lost=false;beats=[];rejected=[];intervals=[];idx=0;missed=0;rejCount=0;consecRej=0}
 function median(a){if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2}
 function refPeriod(){
   const theo=theoRef()?3600/theoRef():0;
@@ -438,11 +452,11 @@ function refPeriod(){
 }
 function onDet(e){
   const m=e.data;
-  if(m.blk){for(let i=0;i<m.blk.length;i+=2)blocks.push([m.blk[i],m.blk[i+1]]);nowT=m.blk[m.blk.length-2];noiseLv=m.noise;thrLv=m.thr;
+  if(m.blk){for(let i=0;i<m.blk.length;i+=2)blocks.push([m.blk[i],m.blk[i+1]]);nowT=m.blk[m.blk.length-2];wall0=performance.now();noiseLv=m.noise;thrLv=m.thr;
     const lim=nowT-3.2;while(blocks.length&&blocks[0][0]<lim)blocks.shift();commitCand(nowT);return}
   if(m.pk)onPeak(m.t,m.amp);
 }
-let boot=[],lost=false;
+let boot=[],lost=false,pFlip=false;
 function findChain(b){ // 4 pics régulièrement espacés se terminant par le dernier reçu
   const n=b.length;if(n<4)return null;const L=b[n-1].t,T0=refPeriod();
   for(let i=n-2;i>=0;i--){const d=L-b[i].t;if(d<T0*0.6)continue;if(d>T0*1.6)break;
@@ -562,8 +576,9 @@ function updateStats(){
     $('gBe').style.left=`calc(${Math.max(0,Math.min(100,50+pct*10))}% - 2px)`;
     $('dBe').innerHTML=Math.abs(pct)<=tolR
       ?`<b class="pos">✓ Équilibré</b> — écart ${fmt(Math.abs(d)*1000,1)} ms (${fmt(Math.abs(pct),2)} %), tic→tac ${fmt(A.m*1000,1)} ms / tac→tic ${fmt(B.m*1000,1)} ms`
-      :`<b class="neg">✗ Boiteux</b> — l'intervalle ${d>0?'tic→tac':'tac→tic'} est plus long de <b>${fmt(Math.abs(d)*1000,1)} ms</b> (${fmt(Math.abs(pct),2)} %) : ${fmt(A.m*1000,1)} / ${fmt(B.m*1000,1)} ms.<br><span class="mut">Corriger en inclinant légèrement la caisse ou en tordant un peu la fourchette, puis observer la jauge revenir au centre. « Tic » et « tac » sont nommés arbitrairement (le 1er battement entendu).</span>`;
+      :`<b class="neg">✗ Boiteux</b> — l'intervalle ${d>0?'tic→tac':'tac→tic'} est plus long de <b>${fmt(Math.abs(d)*1000,1)} ms</b> (${fmt(Math.abs(pct),2)} %) : ${fmt(A.m*1000,1)} / ${fmt(B.m*1000,1)} ms.<br><span class="mut">« Tic » et « tac » sont nommés arbitrairement (le 1er battement entendu).</span>`;
   }else{$('dBe').textContent='En attente de quelques battements…';$('gBe').style.left='calc(50% - 2px)'}
+  lastD=(A&&B&&A.n>=3&&B.n>=3)?{d:A.m-B.m,pct:(A.m-B.m)/((A.m+B.m)/2)*100}:null;showSide();
   // correction balancier
   if(rate!=null&&theo){
     const g=+$('gG').value||9.81,L=g*((3600/theo)/Math.PI)**2,dL=2*rate*L;
@@ -607,7 +622,7 @@ function drawInt(){
     g.beginPath();g.arc(x,Math.max(4,Math.min(H-4,Y(p))),3*dpr,0,7);g.fill()});
 }
 let lastStat=0;
-function loop(ts){if(running){drawSig();drawInt();if(ts-lastStat>400){updateStats();lastStat=ts}}requestAnimationFrame(loop)}
+function loop(ts){drawPend();if(running){drawSig();drawInt();if(ts-lastStat>400){updateStats();lastStat=ts}}requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 
 /* ---------- export ---------- */
@@ -896,6 +911,51 @@ $('tUse').onclick=()=>{
   drawStages();calcGear();fillTargets();$('tUse').textContent='✓ Enregistré';setTimeout(()=>$('tUse').textContent='→ Engrenages',1500);
 };
 const _drawStages=drawStages;drawStages=function(){_drawStages();if(photo)fillTargets()};
+
+/* ---------- balancier animé + côté à relever ---------- */
+let lastD=null;
+$('bFlip').onclick=()=>{pFlip=!pFlip;showSide()};
+function raiseSide(){ // 'D' | 'G' | null ; vu de face
+  if(!lastD||Math.abs(lastD.pct)<=Math.max(P.sRegTol,0.5))return null;
+  const longerIsA=lastD.d>0,longRight=(longerIsA===!pFlip); // A = tic→tac contient l'extrême droit tant que le sens n'est pas inversé
+  const raiseRight=P.sSens==='0'?longRight:!longRight;
+  return{raise:raiseRight?'D':'G',longRight}}
+function showSide(){
+  const r=raiseSide();
+  if(!r){$('dSide').innerHTML=lastD?'<span class="pos">✓ Pas de calage nécessaire.</span>':'';return}
+  const n=(x)=>x?'droit':'gauche',nm=(x)=>x?'droite':'gauche';
+  $('dSide').innerHTML=`Le balancier passe plus de temps côté <b>${nm(r.longRight)}</b> (écart ${fmt(Math.abs(lastD.pct),2)} %).<br>→ <b style="color:var(--acc)">Relever le côté ${nm(r.raise==='D')}</b> de la caisse (cale sous le pied ${n(r.raise==='D')}), puis voir la jauge revenir au centre.<br><span class="mut">Si l'écart augmente après un essai, changer la convention dans Réglages. Les côtés sont ceux de l'observateur qui regarde la comtoise de face.</span>`}
+function drawPend(){
+  const c=$('cPend');if(!c||!c.offsetParent)return;const dpr=window.devicePixelRatio||1,w=Math.round(c.clientWidth*dpr),h=Math.round(210*dpr);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  const g=c.getContext('2d');g.clearRect(0,0,w,h);
+  const cx=w/2,fy=28*dpr,fr=20*dpr,py=fy+fr+8*dpr,L=h-py-34*dpr;
+  // angle d'après le dernier battement : au tic il passe le centre vers la droite (sens non inversé)
+  let th=0,live=false;const b=beats[beats.length-1];
+  if(running&&b&&!lost){const tn=nowT+(performance.now()-wall0)/1000,per=refPeriod(),dir=(b.par===0?1:-1)*(pFlip?-1:1);th=dir*0.24*Math.sin(Math.PI*(tn-b.t)/per);live=true}
+  const r=raiseSide();
+  // sol : repères gauche / droite
+  g.font=(12*dpr)+'px sans-serif';g.textBaseline='alphabetic';
+  [['G',w*0.14,'gauche'],['D',w*0.86,'droite']].forEach(([k,x,n])=>{const up=r&&r.raise===k;
+    g.fillStyle=up?'#d9a441':'#6d6052';g.textAlign='center';g.fillText(up?'▲ relever '+n:n,x,h-8*dpr);
+    g.fillRect(x-30*dpr,h-22*dpr,60*dpr,up?4*dpr:2*dpr)});
+  // cadran
+  g.strokeStyle='#d9a441';g.lineWidth=2.5*dpr;g.beginPath();g.arc(cx,fy,fr,0,7);g.stroke();
+  g.lineWidth=1*dpr;for(let k=0;k<12;k++){const a=k*Math.PI/6;g.beginPath();g.moveTo(cx+fr*.76*Math.cos(a),fy+fr*.76*Math.sin(a));g.lineTo(cx+fr*.9*Math.cos(a),fy+fr*.9*Math.sin(a));g.stroke()}
+  g.strokeStyle='#efe6d8';g.lineWidth=2*dpr;g.beginPath();g.moveTo(cx,fy);g.lineTo(cx,fy-fr*.6);g.moveTo(cx,fy);g.lineTo(cx+fr*.45,fy+fr*.1);g.stroke();
+  // balancier
+  const bx=cx+L*Math.sin(th),by=py+L*Math.cos(th);
+  g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1*dpr;g.setLineDash([3*dpr,4*dpr]);g.beginPath();g.moveTo(cx,py);g.lineTo(cx,py+L);g.stroke();g.setLineDash([]);
+  g.strokeStyle='#d9a441';g.lineWidth=3*dpr;g.beginPath();g.moveTo(cx,py);g.lineTo(bx,by);g.stroke();
+  const flashing=live&&b&&(performance.now()-wall0)/1000+(nowT-b.t)<0.12;
+  g.fillStyle=flashing?(b.par?'#e08a5a':'#5fb3d9'):'#d9a441';g.beginPath();g.arc(bx,by,15*dpr,0,7);g.fill();
+  if(!live){g.fillStyle='#a8998a';g.textAlign='center';g.fillText(running?'en attente d\'un rythme régulier…':'Lancez l\'écoute pour animer le balancier',cx,py+L*0.5)}
+}
+
+const APP_VERSION='1.5.0',APP_DATE='2026-12-12';
+$('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
+$('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
+document.title='Calibrage Comtoise '+APP_VERSION;
 
 initClocks();
 // application installable : fonctionne hors connexion une fois ouverte
