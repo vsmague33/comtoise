@@ -949,14 +949,14 @@ function drawPend(){
   g.strokeStyle='#d9a441';g.lineWidth=3*dpr;g.beginPath();g.moveTo(cx,py);g.lineTo(bx,by);g.stroke();
   const age=live?tn-b.t:9,flashing=age<0.12;
   g.fillStyle=flashing?((b.par^(pFlip?1:0))?'#e08a5a':'#5fb3d9'):'#d9a441';g.beginPath();g.arc(bx,by,15*dpr,0,7);g.fill();
-  // voyants tic / tac au niveau du balancier (à sa hauteur, de chaque côté)
-  [['TIC','#5fb3d9',0,w*0.1],['TAC','#e08a5a',1,w*0.9]].forEach(([n,col,par,x])=>{const on=live&&age<0.15&&(b.par^(pFlip?1:0))===par,y=py+L;
+  // voyants : le TIC s'allume du côté où le balancier part (monte) après ce battement, le TAC du côté opposé
+  [['TIC','#5fb3d9',0,w*0.88],['TAC','#e08a5a',1,w*0.12]].forEach(([n,col,par,x])=>{const on=live&&age<0.15&&(b.par^(pFlip?1:0))===par,y=h-52*dpr;
     g.beginPath();g.arc(x,y,17*dpr,0,7);g.fillStyle=on?col:'#2a231b';g.fill();g.strokeStyle=col;g.lineWidth=2*dpr;g.stroke();
     g.fillStyle=on?'#14110d':col;g.font='bold '+(11*dpr)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,x,y);g.textBaseline='alphabetic'});
   if(!live){g.fillStyle='#a8998a';g.textAlign='center';g.fillText(running?'en attente d\'un rythme régulier…':'Lancez l\'écoute pour animer le balancier',cx,py+L*0.5)}
 }
 
-const APP_VERSION='1.5.2',APP_DATE='2026-12-12';
+const APP_VERSION='1.5.3',APP_DATE='2026-12-12';
 $('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
 $('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
 document.title='Calibrage Comtoise '+APP_VERSION;
