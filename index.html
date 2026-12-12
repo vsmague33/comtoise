@@ -562,8 +562,8 @@ function updateStats(){
     ['Période de référence',fmt(refPeriod()*1000,2)+' ms'],
     ['Intervalle moyen (fenêtre '+win.length+')',fmt(Tw&&Tw*1000,2)+' ms'],
     ['Période par régression (segment)',reg?fmt(reg.T*1000,3)+' ms sur '+reg.n+' batt.':'—'],
-    ['tic→tac moyen',A?fmt(A.m*1000,1)+' ± '+fmt(A.s*1000,1)+' ms':'—'],
-    ['tac→tic moyen',B?fmt(B.m*1000,1)+' ± '+fmt(B.s*1000,1)+' ms':'—'],
+    [(pFlip?'tac→tic':'tic→tac')+' moyen',A?fmt(A.m*1000,1)+' ± '+fmt(A.s*1000,1)+' ms':'—'],
+    [(pFlip?'tic→tac':'tac→tic')+' moyen',B?fmt(B.m*1000,1)+' ± '+fmt(B.s*1000,1)+' ms':'—'],
     ['Défaut de repère (mise au pas)',beatErr!=null?fmt(beatErr*1000,1)+' ms ('+fmt(beatErr/((A.m+B.m)/2)*100,2)+' %)':'—'],
     ['Stabilité période tic+tac (CV)',cvPair!=null?fmt(cvPair,3)+' %':'—'],
     ['BPH théorique',theo?theo.toFixed(2):'—'],
@@ -575,8 +575,8 @@ function updateStats(){
     const d=A.m-B.m,pct=d/((A.m+B.m)/2)*100,tolR=Math.max(P.sRegTol,0.5);
     $('gBe').style.left=`calc(${Math.max(0,Math.min(100,50+pct*10))}% - 2px)`;
     $('dBe').innerHTML=Math.abs(pct)<=tolR
-      ?`<b class="pos">✓ Équilibré</b> — écart ${fmt(Math.abs(d)*1000,1)} ms (${fmt(Math.abs(pct),2)} %), tic→tac ${fmt(A.m*1000,1)} ms / tac→tic ${fmt(B.m*1000,1)} ms`
-      :`<b class="neg">✗ Boiteux</b> — l'intervalle ${d>0?'tic→tac':'tac→tic'} est plus long de <b>${fmt(Math.abs(d)*1000,1)} ms</b> (${fmt(Math.abs(pct),2)} %) : ${fmt(A.m*1000,1)} / ${fmt(B.m*1000,1)} ms.<br><span class="mut">« Tic » et « tac » sont nommés arbitrairement (le 1er battement entendu).</span>`;
+      ?`<b class="pos">✓ Équilibré</b> — écart ${fmt(Math.abs(d)*1000,1)} ms (${fmt(Math.abs(pct),2)} %), ${pFlip?'tac→tic':'tic→tac'} ${fmt(A.m*1000,1)} ms / ${pFlip?'tic→tac':'tac→tic'} ${fmt(B.m*1000,1)} ms`
+      :`<b class="neg">✗ Boiteux</b> — l'intervalle ${(d>0)!==pFlip?'tic→tac':'tac→tic'} est plus long de <b>${fmt(Math.abs(d)*1000,1)} ms</b> (${fmt(Math.abs(pct),2)} %) : ${fmt(A.m*1000,1)} / ${fmt(B.m*1000,1)} ms.<br><span class="mut">« Tic » et « tac » sont nommés arbitrairement (le 1er battement entendu).</span>`;
   }else{$('dBe').textContent='En attente de quelques battements…';$('gBe').style.left='calc(50% - 2px)'}
   lastD=(A&&B&&A.n>=3&&B.n>=3)?{d:A.m-B.m,pct:(A.m-B.m)/((A.m+B.m)/2)*100}:null;showSide();
   // correction balancier
@@ -948,15 +948,15 @@ function drawPend(){
   g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1*dpr;g.setLineDash([3*dpr,4*dpr]);g.beginPath();g.moveTo(cx,py);g.lineTo(cx,py+L);g.stroke();g.setLineDash([]);
   g.strokeStyle='#d9a441';g.lineWidth=3*dpr;g.beginPath();g.moveTo(cx,py);g.lineTo(bx,by);g.stroke();
   const age=live?tn-b.t:9,flashing=age<0.12;
-  g.fillStyle=flashing?(b.par?'#e08a5a':'#5fb3d9'):'#d9a441';g.beginPath();g.arc(bx,by,15*dpr,0,7);g.fill();
+  g.fillStyle=flashing?((b.par^(pFlip?1:0))?'#e08a5a':'#5fb3d9'):'#d9a441';g.beginPath();g.arc(bx,by,15*dpr,0,7);g.fill();
   // voyants tic / tac au niveau du balancier (à sa hauteur, de chaque côté)
-  [['TIC','#5fb3d9',0,w*0.1],['TAC','#e08a5a',1,w*0.9]].forEach(([n,col,par,x])=>{const on=live&&age<0.15&&b.par===par,y=py+L;
+  [['TIC','#5fb3d9',0,w*0.1],['TAC','#e08a5a',1,w*0.9]].forEach(([n,col,par,x])=>{const on=live&&age<0.15&&(b.par^(pFlip?1:0))===par,y=py+L;
     g.beginPath();g.arc(x,y,17*dpr,0,7);g.fillStyle=on?col:'#2a231b';g.fill();g.strokeStyle=col;g.lineWidth=2*dpr;g.stroke();
     g.fillStyle=on?'#14110d':col;g.font='bold '+(11*dpr)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,x,y);g.textBaseline='alphabetic'});
   if(!live){g.fillStyle='#a8998a';g.textAlign='center';g.fillText(running?'en attente d\'un rythme régulier…':'Lancez l\'écoute pour animer le balancier',cx,py+L*0.5)}
 }
 
-const APP_VERSION='1.5.1',APP_DATE='2026-12-12';
+const APP_VERSION='1.5.2',APP_DATE='2026-12-12';
 $('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
 $('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
 document.title='Calibrage Comtoise '+APP_VERSION;
