@@ -22,7 +22,7 @@ label{font-size:13px;color:var(--mut);display:block}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mut{color:var(--mut);font-size:12.5px}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0e0c09;border-top:1px solid var(--line);z-index:5}
-nav button{flex:1;border:none;border-radius:0;background:none;padding:14px 4px;color:var(--mut)}
+nav button{flex:1;border:none;border-radius:0;background:none;padding:14px 2px;font-size:13.5px;color:var(--mut)}
 nav button.on{color:var(--acc);font-weight:700}
 .view{display:none}.view.on{display:block}
 canvas{width:100%;display:block;background:#0f0c09;border-radius:8px}
@@ -31,13 +31,16 @@ canvas{width:100%;display:block;background:#0f0c09;border-radius:8px}
 </head>
 <body>
 <style>
-#top{position:sticky;top:0;z-index:6;background:#0e0c09;border-bottom:1px solid var(--line);padding:8px 10px;display:flex;gap:6px;align-items:center}
+#top{position:sticky;top:0;z-index:6;background:#0e0c09;border-bottom:1px solid var(--line);padding:6px 10px;display:flex;flex-direction:column;gap:6px}
+#top .r1{display:flex;gap:6px;align-items:center}
+#top .mb{flex:1;text-align:center;line-height:1.1}#top .mb span{display:block;font-size:10.5px;color:var(--mut)}#top .mb b{font-size:17px;font-variant-numeric:tabular-nums}
 #top select{flex:1;font-weight:700;color:var(--acc)}
 #top button{padding:8px 11px}
-#menu{display:none;position:absolute;right:10px;top:52px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;z-index:7;min-width:190px}
+#menu{display:none;position:fixed;right:10px;top:52px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;z-index:7;min-width:190px}
 #menu.on{display:block}#menu button{display:block;width:100%;text-align:left;border:none;background:none;padding:10px}
 </style>
-<div id="top"><span style="font-size:20px">🕰️</span><select id="clkSel"></select><button id="clkMenu">⋯</button></div>
+<div id="top"><div class="r1"><span style="font-size:20px">🕰️</span><select id="clkSel"></select><button id="clkMenu">⋯</button></div>
+<div class="r1"><button class="main" id="bGo">▶ Écouter</button><button id="bRaz">RAZ</button><div class="mb"><span>BPH</span><b id="mbBph">—</b></div><div class="mb"><span>Écart tic/tac</span><b id="mbBe">—</b></div></div></div>
 <div id="menu">
   <button data-a="new">＋ Nouvelle comtoise</button><button data-a="ren">✎ Renommer</button><button data-a="dup">⧉ Dupliquer</button>
   <button data-a="exp">⇩ Exporter (sauvegarde)</button><button data-a="imp">⇧ Importer une sauvegarde</button><button data-a="del" style="color:var(--bad)">✕ Supprimer</button>
@@ -58,10 +61,9 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
 .pos{color:var(--ok)}.neg{color:var(--bad)}
 </style>
 <section class="view on" id="v-mes">
+  <div class="card" style="display:none" id="hintRef"></div>
   <div class="card">
-    <div class="row"><button class="main" id="bGo">▶ Démarrer l'écoute</button><button id="bRaz">RAZ</button></div>
-    <div class="row" style="margin-top:8px"><select id="sUseGear"><option value="1">Avec engrenages : marche + tic-tac</option><option value="0">Tic-tac seul (sans engrenages)</option></select></div>
-    <div class="mut" id="status" style="margin-top:6px">Posez le téléphone contre la caisse, près du mouvement.</div>
+    <div class="mut" id="status">Posez le téléphone contre la caisse, près du mouvement.</div>
   </div>
   <div class="card">
     
@@ -80,27 +82,9 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
   .diag{font-size:15px;margin-top:4px}
   </style>
   <div class="card">
-    <h2>Diagnostic</h2>
-    <div class="mut"><b style="color:var(--tx)">1. Tic et tac égaux ?</b> (mise au pas / repère) — à régler en premier</div>
-    <div class="gauge"><i id="gBe"></i></div>
-    <div class="gl"><span>tac→tic plus long</span><span>±5 %</span><span>tic→tac plus long</span></div>
-    <div class="diag" id="dBe">—</div>
-    <div style="margin-top:8px"><canvas id="cPend" style="height:210px"></canvas>
-    <div class="row" style="margin-top:6px"><button id="bFlip" style="flex:1">⇄ Inverser le sens du balancier</button></div>
-    <div class="mut">Ce balancier est calé sur vos tic-tac, vu de face (gauche / droite = les vôtres). S'il oscille à contre-sens du vrai balancier, appuyez sur le bouton jusqu'à ce qu'ils soient ensemble. Le sens est à refaire à chaque démarrage de l'écoute.</div>
-    <div class="diag" id="dSide"></div></div>
-    <div class="mut" style="margin-top:12px"><b style="color:var(--tx)">2. Avance ou retard ?</b> (longueur du balancier)</div>
-    <div class="diag" id="dRate">—</div>
-  </div>
-  <div class="card">
     <h2>Signal (3 s)</h2>
     <canvas id="cSig" height="150"></canvas>
     <div class="mut">Courbe = enveloppe (dBFS). Trait orange = seuil, pointillé = bruit de fond. Points <span style="color:var(--tic)">bleus</span> / <span style="color:var(--tac)">orange</span> = tic / tac retenus, <span style="color:var(--bad)">rouges</span> = parasites rejetés. Zone grisée = fenêtre attendue du prochain battement.</div>
-  </div>
-  <div class="card">
-    <h2>Intervalles</h2>
-    <canvas id="cInt" height="170"></canvas>
-    <div class="mut"><span style="color:var(--tic)">●</span> tic→tac &nbsp; <span style="color:var(--tac)">●</span> tac→tic — écart en % par rapport à la période de référence.</div>
   </div>
   <div class="card">
     <h2>Détail</h2>
@@ -109,6 +93,28 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
   </div>
 
 </section>
+
+<!-- ================= REGULARITE ================= -->
+<section class="view" id="v-regl">
+  <div class="card">
+    <h2>Tic et tac égaux ?</h2>
+    <div class="mut">Mise au pas / repère — à régler <b>en premier</b>.</div>
+    <div class="gauge"><i id="gBe"></i></div>
+    <div class="gl"><span>tac→tic plus long</span><span>±5 %</span><span>tic→tac plus long</span></div>
+    <div class="diag" id="dBe">—</div>
+    <div style="margin-top:8px"><canvas id="cPend" style="height:210px"></canvas>
+    <div class="row" style="margin-top:6px"><button id="bFlip" style="flex:1">⇄ Inverser le sens du balancier</button></div>
+    <div class="mut">Ce balancier est calé sur vos tic-tac, vu de face (gauche / droite = les vôtres). S'il oscille à contre-sens du vrai balancier, appuyez sur le bouton jusqu'à ce qu'ils soient ensemble. Le sens est à refaire à chaque démarrage de l'écoute.</div>
+    <div class="diag" id="dSide"></div></div>
+  </div>
+  <div class="card">
+    <h2>Intervalles</h2>
+    <canvas id="cInt" height="170"></canvas>
+    <div class="mut"><span style="color:var(--tic)">●</span> tic→tac &nbsp; <span style="color:var(--tac)">●</span> tac→tic — écart en % par rapport à la période de référence.</div>
+  </div>
+  <div class="card" id="regDet"><h2>Détail de la régularité</h2><div id="regDetTxt" class="mut">Voir aussi le tableau « Détail » dans l'onglet Écoute (σ, tic→tac / tac→tic).</div></div>
+</section>
+
 
 <!-- ================= ENGRENAGES ================= -->
 <style>
@@ -147,84 +153,8 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
     <div class="frac" id="rFrac" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px"><button id="bPreset">↺ Valeurs de la comtoise d'origine</button></div>
   </div>
-  <div class="card">
-    <h2>Correction du balancier (estimation)</h2>
-    <div class="mut">Basée sur la marche mesurée et la loi du pendule (marche ∝ 1/√L). La longueur réelle effective d'un balancier de comtoise diffère du pendule simple : utiliser comme ordre de grandeur, puis vérifier.</div>
-    <div id="rCorr" style="margin-top:8px">Lancez une mesure pour obtenir une correction.</div>
-  </div>
-</section>
-
-<!-- ================= REGLAGES ================= -->
-<section class="view" id="v-reg">
-  <div class="card">
-    <h2>Captation</h2>
-    <div class="grid2">
-      <div><label>Filtre passe-haut (Hz, 0 = off)</label><input id="sHp" type="number" value="1500"></div>
-      <div><label>Filtre passe-bas (Hz, 0 = off)</label><input id="sLp" type="number" value="0"></div>
-      <div><label>Gain (dB)</label><input id="sGain" type="number" value="0"></div>
-      <div><label>Source</label><select id="sSrc"><option value="mic">Micro</option><option value="file">Fichier audio</option><option value="sim">Simulateur (test)</option></select></div>
-    </div>
-    <div style="margin-top:8px"><label>Fichier audio (mp3, wav, m4a… — source « Fichier audio »)</label><input id="sFile" type="file" accept="audio/*,video/*"></div>
-    <div class="row" style="margin-top:6px"><label style="display:flex;gap:6px;align-items:center"><input id="sPlay" type="checkbox" style="width:auto"> Entendre le fichier pendant l'analyse</label></div>
-  </div>
-  <div class="card">
-    <h2>Détection des pics</h2>
-    <div class="grid2">
-      <div><label>Mode de seuil</label><select id="sMode"><option value="rel">Relatif au bruit de fond</option><option value="abs">Absolu (dBFS)</option></select></div>
-      <div><label id="lThr">Seuil (dB au-dessus du bruit)</label><input id="sThr" type="number" step="0.5" value="12"></div>
-      <div><label>Temps mort après un pic (ms)</label><input id="sDead" type="number" value="60"></div>
-      <div><label>Durée max d'un pic (ms)</label><input id="sPk" type="number" value="30"></div>
-    </div>
-  </div>
-  <div class="card">
-    <h2>Filtrage des parasites</h2>
-    <div class="grid2">
-      <div><label>Fenêtre attendue</label><select id="sWin"><option value="1">Active</option><option value="0">Désactivée</option></select></div>
-      <div><label>Tolérance fenêtre (± %)</label><input id="sTol" type="number" step="0.5" value="10"></div>
-      <div><label>Période de référence</label><select id="sRef"><option value="adapt">Adaptative (médiane mesurée)</option><option value="theo">Théorique (engrenages)</option></select></div>
-      <div><label>Resynchro après (battements manqués)</label><input id="sResync" type="number" value="4"></div>
-      <div><label>BPM de départ sans engrenages</label><input id="sBpm0" type="number" step="any" value="60"></div>
-    </div>
-    <div class="mut" style="margin-top:6px">Un pic arrivant hors de [T × (1 − x%), T × (1 + x%)] après le précédent (ou d'un multiple de T si des battements manquent) est rejeté comme parasite.</div>
-  </div>
-  <div class="card">
-    <h2>Statistiques</h2>
-    <div class="grid2">
-      <div><label>Moyenne glissante (intervalles)</label><input id="sN" type="number" value="60"></div>
-      <div><label>Tolérance régularité (± %)</label><input id="sRegTol" type="number" step="0.1" value="1"></div>
-      <div><label>Convention de calage</label><select id="sSens"><option value="0">Relever le côté où le balancier passe le plus de temps</option><option value="1">Relever l'autre côté</option></select></div>
-    </div>
-  </div>
-  <div class="card">
-    <h2>À propos</h2>
-    <div>Calibrage Comtoise — version <b id="appVer"></b></div>
-    <div class="mut" id="appInfo" style="margin-top:4px"></div>
-  </div>
-  <div class="card">
-    <h2>Simulateur</h2>
-    <div class="mut" style="margin-bottom:6px">Pour tester l'appli sans pendule (ex. sur PC) : choisir « Simulateur » comme source.</div>
-    <div class="grid2">
-      <div><label>BPH simulé</label><input id="mBph" type="number" step="any" value="3600"></div>
-      <div><label>Défaut de repère (ms)</label><input id="mAsym" type="number" value="20"></div>
-      <div><label>Gigue (ms, écart-type)</label><input id="mJit" type="number" value="2"></div>
-      <div><label>Parasites / minute</label><input id="mPar" type="number" value="10"></div>
-    </div>
-  </div>
-</section>
-
-<style>
-#phList{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
-#phList .th{flex:0 0 auto;width:78px;text-align:center;font-size:11px;color:var(--mut)}
-#phList img{width:78px;height:78px;object-fit:cover;border-radius:8px;border:2px solid transparent;display:block}
-#phList .th.sel img{border-color:var(--acc)}
-.seg{display:flex;flex-wrap:wrap;gap:4px}.seg button{padding:7px 9px;font-size:13px}.seg button.on{background:var(--acc);color:#1b150c;font-weight:700}
-#cPh{touch-action:none;height:min(68vh,92vw)}
-#cStrip{height:70px;margin-top:6px}
-.cnt{font-size:34px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
-#help{background:#120f0b;border-radius:8px;padding:8px;font-size:13px;color:var(--mut);margin:8px 0}
-</style>
-<section class="view" id="v-dents">
-  <div class="card">
+  <details id="dtl" class="card" style="padding:0"><summary style="padding:12px;font-weight:600;color:var(--acc);cursor:pointer">📷 Compter les dents sur photo (photos de cette comtoise)</summary>
+<div id="dtlBody">  <div class="card">
     <h2>Photos de cette comtoise</h2>
     <div id="phList"></div>
     <div class="row" style="margin-top:8px">
@@ -254,10 +184,115 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
       <div style="display:flex;align-items:end"><button id="tUse" style="width:100%">→ Engrenages</button></div>
     </div>
   </div>
+</div></details>
 </section>
+
+<style>
+#phList{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+#phList .th{flex:0 0 auto;width:78px;text-align:center;font-size:11px;color:var(--mut)}
+#phList img{width:78px;height:78px;object-fit:cover;border-radius:8px;border:2px solid transparent;display:block}
+#phList .th.sel img{border-color:var(--acc)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}.seg button{padding:7px 9px;font-size:13px}.seg button.on{background:var(--acc);color:#1b150c;font-weight:700}
+#cPh{touch-action:none;height:min(68vh,92vw)}
+#cStrip{height:70px;margin-top:6px}
+.cnt{font-size:34px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+#help{background:#120f0b;border-radius:8px;padding:8px;font-size:13px;color:var(--mut);margin:8px 0}
+</style>
+
+<!-- ================= CADENCE ================= -->
+<style>.stp{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:10px 0}.stp.off{opacity:.45}</style>
+<section class="view" id="v-cad">
+  <div class="card">
+    <h2>Marche : avance ou retard ?</h2>
+    <div class="diag" id="dRate">—</div>
+    <div id="rCorr" style="margin-top:8px"></div>
+    <div class="mut" style="margin-top:6px">Estimation par la loi du pendule (marche ∝ 1/√L). Un balancier de comtoise n'est pas un pendule simple : ordre de grandeur, à vérifier par un nouveau relevé. Réglez d'abord la régularité tic/tac, puis la cadence, puis revérifiez la régularité.</div>
+  </div>
+  <div class="card">
+    <h2>BPH de référence de cette comtoise</h2>
+    <div class="mut" style="margin-bottom:6px">Le BPH que la pendule doit avoir pour donner l'heure juste. À trouver une fois ; ensuite la mesure au micro suffit.</div>
+    <select id="cRefSrc"><option value="gears">Calculé par les engrenages</option><option value="time">Déterminé par comparaison horaire</option><option value="manual">Saisi à la main</option><option value="none">Aucun (tic-tac seul)</option></select>
+    <div id="cManBox" style="display:none;margin-top:8px"><label>BPH de référence</label><input id="cRefMan" type="number" step="any"></div>
+    <div id="cNoneBox" style="display:none;margin-top:8px"><label>BPM de départ pour accrocher le rythme (par défaut 60)</label><input id="cBpm0" type="number" step="any" value="60"></div>
+    <div class="diag" id="cRefShow" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h2>Assistant : comparaison à l'heure réelle</h2>
+    <div class="mut">Pour trouver le BPH cible sans connaître les engrenages : on compare l'heure du cadran à l'heure réelle après quelques jours (cadran 12 h). Plus c'est long, plus c'est précis.</div>
+    <div class="stp" id="tcS1"><b>1. Départ</b>
+      <div class="grid2" style="margin-top:6px"><div><label>Heure affichée par la comtoise</label><input id="tcH0" type="time" step="1"></div><div><label>Heure réelle</label><input id="tcR0" type="time" step="1"></div></div>
+      <div class="row" style="margin-top:6px"><button id="tcStart" class="main">Enregistrer le départ</button></div>
+      <div class="mut" style="margin-top:4px">Lancez d'abord une écoute d'environ 2 min pour mesurer le BPH actuel ; il est enregistré avec le départ.</div></div>
+    <div class="stp off" id="tcS2"><b>2. Attente</b><div id="tcWait" class="mut">—</div></div>
+    <div class="stp off" id="tcS3"><b>3. Relevé</b>
+      <div class="grid2" style="margin-top:6px"><div><label>Heure affichée maintenant</label><input id="tcH1" type="time" step="1"></div><div><label>Heure réelle maintenant</label><input id="tcR1" type="time" step="1"></div></div>
+      <div class="row" style="margin-top:6px"><button id="tcCalc" class="main">Calculer</button><button id="tcReset">Nouveau départ</button></div>
+      <div id="tcRes" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:6px"><button id="tcUse" style="display:none">Utiliser comme BPH de référence</button></div></div>
+  </div>
+</section>
+
+<!-- ================= REGLAGES ================= -->
+<section class="view" id="v-reg">
+  <div class="card mut">Ces réglages sont communs à toutes les comtoises. Les engrenages, photos et le BPH de référence sont propres à chaque comtoise.</div>
+  <div class="card">
+    <h2>Captation</h2>
+    <div class="grid2">
+      <div><label>Filtre passe-haut (Hz, 0 = off)</label><input id="sHp" type="number" value="1500"></div>
+      <div><label>Filtre passe-bas (Hz, 0 = off)</label><input id="sLp" type="number" value="0"></div>
+      <div><label>Gain (dB)</label><input id="sGain" type="number" value="0"></div>
+      <div><label>Source</label><select id="sSrc"><option value="mic">Micro</option><option value="file">Fichier audio</option><option value="sim">Simulateur (test)</option></select></div>
+    </div>
+    <div style="margin-top:8px"><label>Fichier audio (mp3, wav, m4a… — source « Fichier audio »)</label><input id="sFile" type="file" accept="audio/*,video/*"></div>
+    <div class="row" style="margin-top:6px"><label style="display:flex;gap:6px;align-items:center"><input id="sPlay" type="checkbox" style="width:auto"> Entendre le fichier pendant l'analyse</label></div>
+  </div>
+  <div class="card">
+    <h2>Détection des pics</h2>
+    <div class="grid2">
+      <div><label>Mode de seuil</label><select id="sMode"><option value="rel">Relatif au bruit de fond</option><option value="abs">Absolu (dBFS)</option></select></div>
+      <div><label id="lThr">Seuil (dB au-dessus du bruit)</label><input id="sThr" type="number" step="0.5" value="12"></div>
+      <div><label>Temps mort après un pic (ms)</label><input id="sDead" type="number" value="60"></div>
+      <div><label>Durée max d'un pic (ms)</label><input id="sPk" type="number" value="30"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Filtrage des parasites</h2>
+    <div class="grid2">
+      <div><label>Fenêtre attendue</label><select id="sWin"><option value="1">Active</option><option value="0">Désactivée</option></select></div>
+      <div><label>Tolérance fenêtre (± %)</label><input id="sTol" type="number" step="0.5" value="10"></div>
+      <div><label>Période de référence</label><select id="sRef"><option value="adapt">Adaptative (médiane mesurée)</option><option value="theo">Théorique (engrenages)</option></select></div>
+      <div><label>Resynchro après (battements manqués)</label><input id="sResync" type="number" value="4"></div>
+    </div>
+    <div class="mut" style="margin-top:6px">Un pic arrivant hors de [T × (1 − x%), T × (1 + x%)] après le précédent (ou d'un multiple de T si des battements manquent) est rejeté comme parasite.</div>
+  </div>
+  <div class="card">
+    <h2>Statistiques</h2>
+    <div class="grid2">
+      <div><label>Moyenne glissante (intervalles)</label><input id="sN" type="number" value="60"></div>
+      <div><label>Tolérance régularité (± %)</label><input id="sRegTol" type="number" step="0.1" value="1"></div>
+      <div><label>Convention de calage</label><select id="sSens"><option value="0">Relever le côté où le balancier passe le plus de temps</option><option value="1">Relever l'autre côté</option></select></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>À propos</h2>
+    <div>Calibrage Comtoise — version <b id="appVer"></b></div>
+    <div class="mut" id="appInfo" style="margin-top:4px"></div>
+  </div>
+  <div class="card">
+    <h2>Simulateur</h2>
+    <div class="mut" style="margin-bottom:6px">Pour tester l'appli sans pendule (ex. sur PC) : choisir « Simulateur » comme source.</div>
+    <div class="grid2">
+      <div><label>BPH simulé</label><input id="mBph" type="number" step="any" value="3600"></div>
+      <div><label>Défaut de repère (ms)</label><input id="mAsym" type="number" value="20"></div>
+      <div><label>Gigue (ms, écart-type)</label><input id="mJit" type="number" value="2"></div>
+      <div><label>Parasites / minute</label><input id="mPar" type="number" value="10"></div>
+    </div>
+  </div>
+</section>
+
 <style>.fakebtn{display:block;text-align:center;background:#2c251d;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--tx);font-size:15px}</style>
 
-<nav><button class="on" data-v="v-mes">Mesure</button><button data-v="v-eng">Engrenages</button><button data-v="v-dents">Dents</button><button data-v="v-reg">Réglages</button></nav>
+<nav><button class="on" data-v="v-mes">Écoute</button><button data-v="v-regl">Régularité</button><button data-v="v-cad">Cadence</button><button data-v="v-eng">Engrenages</button><button data-v="v-reg">Réglages</button></nav>
 
 <script>
 "use strict";
@@ -268,7 +303,7 @@ const store={get(k,d){try{const v=localStorage.getItem('cmt_'+k);return v?JSON.p
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));
-  if(b.dataset.v==='v-mes')resize();if(b.dataset.v==='v-dents')phShow();
+  resize();if(b.dataset.v==='v-eng'&&$('dtl').open)phShow();window.scrollTo(0,0);
 });
 
 /* ---------- engrenages ---------- */
@@ -287,8 +322,8 @@ function drawStages(){
   });
 }
 let BPH_THEO=0;
-const tictacOnly=()=>P.sUseGear==='0'||!BPH_THEO;
-const theoRef=()=>tictacOnly()?0:BPH_THEO;
+const refBph=()=>{if(!cur)return 0;const r=cur.refSrc;return r==='gears'?BPH_THEO:r==='time'?(cur.refTime&&cur.refTime.bph)||0:r==='manual'?(+cur.refManual||0):0};
+const theoRef=refBph,tictacOnly=()=>!refBph();
 function gearPath(cx,cy,N,r){ // contour denté
   const rt=r+Math.min(r*0.08,1.4),rr=r-Math.min(r*0.1,1.6);let d='';
   for(let i=0;i<N;i++){const a=i/N*2*Math.PI,w=Math.PI/N;
@@ -335,6 +370,7 @@ function calcGear(){
   for(const s of gear.stages){if(s.a>0&&s.b>0){r*=s.a/s.b;num.push(s.a);den.push(s.b)}}
   const bph=r*gear.esc*gear.bpt;BPH_THEO=num.length&&isFinite(bph)&&bph>0?bph:0;
   const g=+$('gG').value||9.81,T=3600/BPH_THEO,L=g*(T/Math.PI)**2;
+  if(cur&&cur.refSrc==='none'&&BPH_THEO&&!cur.noAuto){cur.refSrc='gears';saveCur();refUI()}
   $('rBph').textContent=BPH_THEO?BPH_THEO.toFixed(2):'—';
   $('rBpm').textContent=BPH_THEO?(BPH_THEO/60).toFixed(3):'—';
   $('rT').textContent=BPH_THEO?(T*1000).toFixed(2)+' ms':'—';
@@ -348,12 +384,13 @@ $('bAdd').onclick=()=>{gear.stages.unshift({n:'',a:60,b:8});drawStages();calcGea
 $('bPreset').onclick=()=>{if(!confirm('Remplacer les engrenages de « '+cur.name+' » par ceux de la comtoise d\'origine (36/72, 90/8, 72/7, 31) ?'))return;gear=JSON.parse(JSON.stringify(PRESET));cur.gear=gear;$('gRev').value=1;$('gEsc').value=31;$('gBpt').value=2;drawStages();calcGear()};
 
 /* ---------- réglages ---------- */
-const SET_IDS=['sSens','sUseGear','sBpm0','sHp','sLp','sGain','sSrc','sMode','sThr','sDead','sPk','sWin','sTol','sRef','sResync','sN','sRegTol','mBph','mAsym','mJit','mPar'];
+const SET_IDS=['sSens','sHp','sLp','sGain','sSrc','sMode','sThr','sDead','sPk','sWin','sTol','sRef','sResync','sN','sRegTol','mBph','mAsym','mJit','mPar'];
 const DEFAULT_SET={};SET_IDS.forEach(id=>{DEFAULT_SET[id]=$(id).value;$(id).addEventListener('change',onSet);$(id).addEventListener('input',onSet)});
 const P={};
 function readSet(){SET_IDS.forEach(id=>{const e=$(id);P[id]=e.tagName==='SELECT'?e.value:+e.value});
   $('lThr').textContent=P.sMode==='rel'?'Seuil (dB au-dessus du bruit)':'Seuil absolu (dBFS, ex. −35)';}
-function onSet(){readSet();const o={};SET_IDS.forEach(id=>o[id]=$(id).value);if(cur){cur.set=o;saveCur()}applyAudioParams();updateStats()}
+function onSet(){readSet();const o={};SET_IDS.forEach(id=>o[id]=$(id).value);store.set('gset',o);applyAudioParams();updateStats()}
+function loadGset(){const st=store.get('gset',{});SET_IDS.forEach(k=>{if(st[k]!=null)$(k).value=st[k]});readSet()}
 readSet();
 
 /* ---------- audio ---------- */
@@ -431,7 +468,7 @@ async function start(){
   }catch(e){$('status').textContent='Erreur : '+e.message+(location.protocol==='file:'||!window.isSecureContext?' (le micro exige une page en https)':'');stop()}
 }
 function stop(){
-  running=false;$('bGo').textContent='▶ Démarrer l\'écoute';$('bGo').classList.remove('stop');
+  running=false;$('bGo').textContent='▶ Écouter';$('bGo').classList.remove('stop');
   try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{ctx&&ctx.close()}catch(e){}ctx=null;stream=null;
   try{wakeLock&&wakeLock.release()}catch(e){}wakeLock=null;
@@ -448,7 +485,7 @@ function refPeriod(){
   const theo=theoRef()?3600/theoRef():0;
   if(P.sRef==='theo'&&theo)return theo;
   if(intervals.length>=3){const v=intervals.slice(-16),pr=[];for(let i=1;i<v.length;i++)pr.push((v[i].dt+v[i-1].dt)/2);return median(pr)} // moyenne tic+tac : insensible au défaut de repère
-  return theo||60/(P.sBpm0>0?P.sBpm0:60); // sans engrenages : BPM de départ (60 par défaut)
+  return theo||60/(cur&&cur.bpm0>0?cur.bpm0:60); // sans référence : BPM de départ (60 par défaut)
 }
 function onDet(e){
   const m=e.data;
@@ -525,7 +562,7 @@ function regress(bs){ // période par régression temps ~ index sur le dernier s
 let last={};
 function fmt(x,d=2){return x==null||!isFinite(x)?'—':x.toFixed(d)}
 function updateStats(){
-  const theo=theoRef();$('kBphT').textContent=theo?'théorique '+theo.toFixed(1):'mode tic-tac seul';
+  const theo=theoRef();$('kBphT').textContent=theo?'référence '+theo.toFixed(1):'sans référence';
   const N=Math.max(4,P.sN|0),win=intervals.slice(-N);
   const all=stats(win.map(x=>x.dt));
   const robust=v=>{if(v.length<5)return v;const m=median(v),mad=median(v.map(x=>Math.abs(x-m)))*1.4826,lim=Math.max(3*mad,0.004*m);return v.filter(x=>Math.abs(x-m)<=lim)};
@@ -566,7 +603,7 @@ function updateStats(){
     [(pFlip?'tic→tac':'tac→tic')+' moyen',B?fmt(B.m*1000,1)+' ± '+fmt(B.s*1000,1)+' ms':'—'],
     ['Défaut de repère (mise au pas)',beatErr!=null?fmt(beatErr*1000,1)+' ms ('+fmt(beatErr/((A.m+B.m)/2)*100,2)+' %)':'—'],
     ['Stabilité période tic+tac (CV)',cvPair!=null?fmt(cvPair,3)+' %':'—'],
-    ['BPH théorique',theo?theo.toFixed(2):'—'],
+    ['BPH de référence',theo?theo.toFixed(2):'—'],
     ['BPH long terme',Tm?fmt(3600/Tm,2):'—'],
   ];
   $('tStat').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
@@ -583,11 +620,12 @@ function updateStats(){
   if(rate!=null&&theo){
     const g=+$('gG').value||9.81,L=g*((3600/theo)/Math.PI)**2,dL=2*rate*L;
     const corrTxt=`${rate>=0?'<b>Allonger</b> le balancier (descendre la lentille)':'<b>Raccourcir</b> le balancier (remonter la lentille)'} d'environ <b>${fmt(Math.abs(dL)*1000,2)} mm</b>`;
-    $('dRate').innerHTML=`${Math.abs(rate*86400)<5?'<b class="pos">✓</b>':''} ${rate>=0?'Avance':'Retard'} de <b>${fmt(Math.abs(rate*86400),1)} s/jour</b> (BPH ${fmt(3600/Tm,2)} pour ${theo.toFixed(2)} théorique).<br>→ ${corrTxt}.<br><span class="mut">Estimation par la loi du pendule simple ; mesurer plusieurs minutes pour une valeur fiable.</span>`;
-    $('rCorr').innerHTML=`Marche : <b>${rate>=0?'avance':'retard'} de ${fmt(Math.abs(rate*86400),1)} s/jour</b>.<br>→ ${rate>=0?'<b>Allonger</b> (descendre la lentille)':'<b>Raccourcir</b> (remonter la lentille)'} d'environ <b>${fmt(Math.abs(dL)*1000,2)} mm</b> (pour L ≈ ${(L*1000).toFixed(0)} mm).`;
+    $('dRate').innerHTML=`${Math.abs(rate*86400)<5?'<b class="pos">✓</b>':''} ${rate>=0?'Avance':'Retard'} de <b>${fmt(Math.abs(rate*86400),1)} s/jour</b> (BPH ${fmt(3600/Tm,2)} pour ${theo.toFixed(2)} de référence).<br>→ ${corrTxt}.<br><span class="mut">Estimation par la loi du pendule simple ; mesurer plusieurs minutes pour une valeur fiable.</span>`;
+    $('rCorr').innerHTML=`→ ${rate>=0?'<b>Allonger</b> (descendre la lentille)':'<b>Raccourcir</b> (remonter la lentille)'} d'environ <b>${fmt(Math.abs(dL)*1000,2)} mm</b> (pour L ≈ ${(L*1000).toFixed(0)} mm).`;
   }
-  if(rate==null)$('dRate').innerHTML=theo?'En attente…':(BPH_THEO?'Mode tic-tac seul : la marche n\'est pas calculée (choisir « Avec engrenages » pour l\'avoir).':'Mode tic-tac seul : pas d\'engrenages renseignés pour cette comtoise, la marche n\'est pas calculée. On peut quand même régler l\'égalité tic / tac.');
-  last={bph,bpm,rate,regPct,sig,beatErr,A,B,Tm,theo};
+  if(rate==null){const m=theo?'En attente de mesures…':'Pas de BPH de référence pour cette comtoise : la marche n\'est pas calculée. Renseignez les engrenages ou utilisez l\'assistant ci-dessous. On peut déjà régler l\'égalité tic / tac.';$('dRate').innerHTML=m;$('rCorr').innerHTML=''}
+  $('mbBph').textContent=fmt(bph,1);$('mbBe').textContent=beatErr!=null?fmt(beatErr*1000,1)+' ms':'—';
+  last={bph,bpm,rate,regPct,sig,beatErr,A,B,Tm,theo,n:intervals.length};
 }
 
 /* ---------- graphiques ---------- */
@@ -659,14 +697,16 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let clocks=[],cur=null,saveTimer=null;
 function saveCur(){if(!cur)return;cur.gear=gear;clearTimeout(saveTimer);saveTimer=setTimeout(()=>DB.put('clocks',cur),300)}
 const EMPTY_GEAR={rev:1,esc:0,bpt:2,stages:[]};
-function newClock(name,from,g0){return{id:uid(),name,gear:JSON.parse(JSON.stringify(from?from.gear:(g0||EMPTY_GEAR))),set:from?{...from.set}:{...DEFAULT_SET},history:[],created:Date.now()}}
+function newClock(name,from,g0){return{id:uid(),name,gear:JSON.parse(JSON.stringify(from?from.gear:(g0||EMPTY_GEAR))),refSrc:from?from.refSrc:'none',refTime:from?from.refTime:null,refManual:from?from.refManual:null,bpm0:from?from.bpm0:60,tc:null,history:[],created:Date.now()}}
 async function initClocks(){
   await DB.open();
   clocks=(await DB.all('clocks')).sort((a,b)=>a.created-b.created);
   if(!clocks.length){ // reprise des anciens réglages éventuels
-    const c=newClock('Ma comtoise',null,PRESET);const g=store.get('gear',null),st=store.get('set',null);if(g)c.gear=g;if(st)c.set={...DEFAULT_SET,...st};
+    const c=newClock('Ma comtoise',null,PRESET);const g=store.get('gear',null),st=store.get('set',null);if(g)c.gear=g;if(st)store.set('gset',st);
     clocks.push(c);await DB.put('clocks',c);
   }
+  if(!store.get('gset',null)){const o=clocks.find(c=>c.set);if(o)store.set('gset',o.set)}
+  loadGset();
   const want=store.get('cur',null);await selectClock(clocks.find(c=>c.id===want)?want:clocks[0].id);
 }
 function fillClockSel(){$('clkSel').innerHTML=clocks.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');if(cur)$('clkSel').value=cur.id}
@@ -675,8 +715,8 @@ async function selectClock(id){
   if(running)stop();resetData();
   cur=clocks.find(c=>c.id===id);store.set('cur',id);fillClockSel();
   gear=cur.gear;$('gRev').value=gear.rev;$('gEsc').value=gear.esc;$('gBpt').value=gear.bpt;$('gG').value=gear.g||9.81;
-  const st={...DEFAULT_SET,...cur.set};SET_IDS.forEach(k=>$(k).value=st[k]);readSet();
-  drawStages();calcGear();updateStats();
+  if(cur.refSrc==null){const old=cur.set&&cur.set.sUseGear==='0';cur.refSrc='none';cur.bpm0=+(cur.set&&cur.set.sBpm0)||60;calcGear();cur.noAuto=old;if(BPH_THEO&&!old)cur.refSrc='gears';DB.put('clocks',cur)}
+  drawStages();calcGear();refUI();tcUI();updateStats();
   photo=null;await loadPhotos();
 }
 $('clkSel').onchange=e=>selectClock(e.target.value);
@@ -691,14 +731,14 @@ $('menu').onclick=async e=>{
     if(!confirm('Supprimer « '+cur.name+' », ses photos et son historique ? Action définitive.'))return;
     for(const p of await DB.photosOf(cur.id))await DB.del('photos',p.id);await DB.del('clocks',cur.id);
     clocks=clocks.filter(c=>c!==cur);await selectClock(clocks[0].id)}
-  if(a==='exp'){const data={app:'comtoise-calibre',version:1,date:new Date().toISOString(),clocks:await DB.all('clocks'),photos:await DB.all('photos')};
+  if(a==='exp'){const data={app:'comtoise-calibre',version:2,gset:store.get('gset',{}),date:new Date().toISOString(),clocks:await DB.all('clocks'),photos:await DB.all('photos')};
     dl(new Blob([JSON.stringify(data)],{type:'application/json'}),'comtoises_sauvegarde_'+new Date().toISOString().slice(0,10)+'.json')}
   if(a==='imp')$('impFile').click();
 };
 $('impFile').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
   try{const d=JSON.parse(await f.text());if(d.app!=='comtoise-calibre')throw new Error('fichier non reconnu');
-    for(const c of d.clocks||[])await DB.put('clocks',c);for(const p of d.photos||[])await DB.put('photos',p);
+    if(d.gset){store.set('gset',d.gset);loadGset()}for(const c of d.clocks||[])await DB.put('clocks',c);for(const p of d.photos||[])await DB.put('photos',p);
     clocks=(await DB.all('clocks')).sort((a,b)=>a.created-b.created);fillClockSel();
     alert((d.clocks||[]).length+' comtoise(s) et '+(d.photos||[]).length+' photo(s) importées.');await selectClock(cur.id)}
   catch(err){alert('Import impossible : '+err.message)}
@@ -956,14 +996,68 @@ function drawPend(){
   if(!live){g.fillStyle='#a8998a';g.textAlign='center';g.fillText(running?'en attente d\'un rythme régulier…':'Lancez l\'écoute pour animer le balancier',cx,py+L*0.5)}
 }
 
-const APP_VERSION='1.5.3',APP_DATE='2026-12-12';
+
+/* ---------- référence + assistant comparaison horaire ---------- */
+$('dtl').addEventListener('toggle',()=>{if($('dtl').open)setTimeout(phShow,50)});
+function refUI(){
+  if(!cur)return;const r=cur.refSrc||'none';$('cRefSrc').value=r;
+  $('cManBox').style.display=r==='manual'?'block':'none';$('cNoneBox').style.display=r==='none'?'block':'none';
+  if(document.activeElement!==$('cRefMan'))$('cRefMan').value=cur.refManual||'';
+  $('cBpm0').value=cur.bpm0||60;
+  const b=refBph();let t;
+  if(b)t=`Référence : <b>${b.toFixed(2)} BPH</b> (${(b/60).toFixed(3)} BPM)`+(r==='time'&&cur.refTime?` — mesurée le ${new Date(cur.refTime.date).toLocaleDateString('fr-FR')}`:'');
+  else t=r==='gears'?'Engrenages incomplets : renseignez-les dans l\'onglet Engrenages.':r==='time'?'Pas encore de valeur : utilisez l\'assistant ci-dessous.':r==='manual'?'Saisissez le BPH.':'Sans référence : seule l\'égalité tic/tac est mesurée.';
+  $('cRefShow').innerHTML=t;
+}
+$('cRefSrc').onchange=e=>{cur.refSrc=e.target.value;cur.noAuto=cur.refSrc==='none';saveCur();refUI();updateStats()};
+$('cRefMan').oninput=e=>{cur.refManual=+e.target.value||null;saveCur();refUI();updateStats()};
+$('cBpm0').oninput=e=>{cur.bpm0=+e.target.value||60;saveCur()};
+const hms=v=>{if(!v)return null;const p=v.split(':').map(Number);return p[0]*3600+p[1]*60+(p[2]||0)};
+const p2=n=>String(n).padStart(2,'0');
+const nowStr=()=>{const d=new Date();return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())};
+function toEpoch(str,ref){const q=hms(str);const d=new Date(ref);d.setHours(0,0,0,0);let e=d.getTime()+q*1000;
+  while(e-ref>43200e3)e-=86400e3;while(ref-e>43200e3)e+=86400e3;return e}
+const fdur=s=>{s=Math.abs(s);const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+' j ':'')+h+' h '+p2(m)+' min'};
+let tcTimer=null;
+function tcUI(){
+  const tc=cur&&cur.tc;
+  $('tcS1').classList.toggle('off',!!tc);$('tcS2').classList.toggle('off',!tc);$('tcS3').classList.toggle('off',!tc);
+  if(!tc){if(!$('tcR0').value)$('tcR0').value=nowStr();$('tcWait').textContent='—';$('tcRes').innerHTML='';$('tcUse').style.display='none';return}
+  const el=(Date.now()-tc.t0)/1000;
+  $('tcWait').innerHTML=`Départ : cadran <b>${tc.h0}</b> à l'heure réelle <b>${new Date(tc.t0).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</b> — BPH mesuré ${tc.b0.toFixed(2)}.<br>Écoulé : <b>${fdur(el)}</b>. Précision actuelle ≈ ±${fmt(42/Math.max(el,1)*86400,0)} s/jour ${el<172800?'(visez au moins 2 jours, idéalement 7)':''}.`;
+  if(!$('tcR1').value)$('tcR1').value=nowStr();
+}
+setInterval(()=>{if(cur&&cur.tc&&$('v-cad').classList.contains('on'))tcUI()},30000);
+$('tcStart').onclick=()=>{
+  if(!$('tcH0').value){alert('Saisissez l\'heure affichée par la comtoise.');return}
+  if(!last.bph||last.n<100){alert('Mesurez d\'abord le BPH : lancez l\'écoute (micro) pendant environ 2 minutes, jusqu\'à ce que le BPH soit stable.');return}
+  cur.tc={t0:toEpoch($('tcR0').value||nowStr(),Date.now()),h0:$('tcH0').value,b0:last.bph};saveCur();$('tcR1').value='';tcUI()};
+$('tcReset').onclick=()=>{if(cur.tc&&!confirm('Abandonner le relevé en cours ?'))return;cur.tc=null;saveCur();$('tcH0').value='';$('tcR0').value='';$('tcH1').value='';$('tcR1').value='';tcUI()};
+let tcLast=null;
+$('tcCalc').onclick=()=>{
+  const tc=cur.tc;if(!tc)return;
+  if(!$('tcH1').value){alert('Saisissez l\'heure affichée maintenant.');return}
+  const t1=toEpoch($('tcR1').value||nowStr(),Date.now()),R=(t1-tc.t0)/1000;
+  if(R<3600){$('tcRes').innerHTML='<span class="neg">Moins d\'une heure écoulée : trop court pour conclure.</span>';return}
+  const Dm=((hms($('tcH1').value)-hms(tc.h0))%43200+43200)%43200,k=Math.round((R-Dm)/43200),D=Dm+43200*k;
+  const e=D/R-1,rate=e*86400,unc=42/R*86400;
+  const b1=(last.bph&&last.n>=100)?last.bph:tc.b0,bm=(tc.b0+b1)/2,bt=bm*R/D;
+  const g=+$('gG').value||9.81,L=g*(3600/bm/Math.PI)**2,dL=-2*(bt-bm)/bm*L;
+  const warn=Math.abs(D-R)>3600?'<div class="neg">⚠ Écart supérieur à 1 h : vérifiez les heures saisies (cadran 12 h).</div>':'';
+  tcLast={bph:bt};
+  let cmp='';const gb=BPH_THEO;if(gb&&cur.refSrc!=='gears')cmp=`<br><span class="mut">Engrenages : ${gb.toFixed(2)} BPH (écart ${fmt((bt-gb)/gb*100,2)} %).</span>`;
+  $('tcRes').innerHTML=warn+`Écoulé réel <b>${fdur(R)}</b>, cadran <b>${fdur(D)}</b>.<br><b>${rate>=0?'Avance':'Retard'} de ${fmt(Math.abs(rate),1)} s/jour</b> (± ${fmt(unc,1)}).<br>BPH moyen mesuré ${fmt(bm,2)} → <b>BPH cible ${fmt(bt,2)}</b> (± ${fmt(bt*42/R+Math.abs(tc.b0-b1)/2,2)}).<br>→ ${dL>0?'<b>Allonger</b> (descendre la lentille)':'<b>Raccourcir</b> (remonter la lentille)'} d'environ <b>${fmt(Math.abs(dL)*1000,2)} mm</b> (L ≈ ${(L*1000).toFixed(0)} mm).`+cmp;
+  $('tcUse').style.display='block';
+};
+$('tcUse').onclick=()=>{if(!tcLast)return;cur.refTime={bph:tcLast.bph,date:Date.now()};cur.refSrc='time';saveCur();refUI();updateStats();alert('BPH de référence enregistré : '+tcLast.bph.toFixed(2)+'. Après avoir corrigé la lentille, la mesure au micro indiquera l\'avance/retard directement.')};
+
+const APP_VERSION='2.0.0',APP_DATE='2026-12-12';
 $('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
 $('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
 document.title='Calibrage Comtoise '+APP_VERSION;
 
 initClocks();
-// application installable : fonctionne hors connexion une fois ouverte
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 </script>
 </body>
