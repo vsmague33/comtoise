@@ -750,7 +750,7 @@ function dl(blob,name){const a=document.createElement('a');a.href=URL.createObje
    ===================================================================== */
 let photos=[],photo=null,img=null,gray=null,IW=0,IH=0,tool='pts';
 const V={s:1,ox:0,oy:0};const cPh=$('cPh'),cStrip=$('cStrip');
-const HELP={pts:'Touchez 3 à 6 <b>pointes de dents</b> bien réparties sur le tour (5 ou plus corrigent la perspective). Le comptage se lance automatiquement ; ajustez ensuite le rayon de lecture si besoin.',
+const HELP={pts:'Touchez 3 à 6 <b>pointes de dents</b> bien réparties sur le tour (5 ou plus corrigent la perspective). Elles servent aussi de contrôle : le nombre de dents entre deux pointes successives doit être entier. Le comptage se lance automatiquement ; ajustez ensuite le rayon de lecture si besoin.',
   edit:'Vérifiez les marques jaunes (zoomez). Touchez une marque pour la <b>retirer</b>, ou un endroit sans marque sur le cercle pour <b>ajouter</b> une dent.',
   man:'Touchez chaque dent (ou aile de pignon) une par une : elle reçoit un numéro. Touchez un numéro pour le retirer.',
   arc:'Pour une roue en partie cachée : touchez le <b>centre</b> de l\'axe (inutile si le cercle des pointes est déjà ajusté), puis deux dents A et B. Indiquez combien de dents les séparent.',
@@ -862,7 +862,26 @@ function autoCount(){
   const a=sp[k1-1],b=sp[k1],c=sp[k1+1],kf=k1+0.5*(a-c)/(a-2*b+c||1),alt=kf>k1?k1+1:k1-1;
   const pitch=NS/k1,sm=circAvg(prof.map(v=>v*R.sign),Math.max(1,pitch/5|0)),marks=[],h=Math.max(2,pitch*0.45|0);
   for(let i=0;i<NS;i++){let ok=sm[i]>0;for(let j=-h;j<=h&&ok;j++)if(j&&sm[(i+j+NS)%NS]>sm[i])ok=false;if(ok)marks.push(i/NS*2*Math.PI)}
-  auto={k:k1,kf,alt,conf:R.prom,nMarks:marks.length};photo.marks=marks;updateCount();
+  auto={k:k1,kf,alt,conf:R.prom,nMarks:marks.length};photo.marks=marks;
+  const cc=chkPts(k1,alt);auto.chk=cc;if(cc)cc.conf=R.prom;
+  if(cc&&cc.ok){auto.k=cc.N;photo.marks=[...Array(cc.N)].map((_,j)=>((cc.t0+j*2*Math.PI/cc.N)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)).sort((a,b)=>a-b)}
+  updateCount();
+}
+
+/* ---- contrôle par les pointes touchées : écarts entiers de dents ---- */
+function chkPts(k1,alt){
+  if(!ell||photo.pts.length<4)return null;
+  const T=photo.pts.map(p=>eInv(...p).t).sort((a,b)=>a-b),n=T.length,TP=2*Math.PI;
+  const gaps=T.map((t,i)=>i<n-1?T[i+1]-t:T[0]+TP-t);
+  const cand=new Set();for(let d=-4;d<=4;d++)cand.add(k1+d);cand.add(alt);cand.add(Math.round(k1/2));if(k1*2<=400)cand.add(k1*2);
+  const sc=N=>{if(N<8)return null;let ss=0;const ks=gaps.map(g=>g*N/TP);for(const x of ks)ss+=(x-Math.round(x))**2;
+    return{N,rms:Math.sqrt(ss/n),ks:ks.map(Math.round),min:Math.min(...ks)}};
+  let best=null;for(const N of cand){const r=sc(N);if(r&&r.min>=0.5&&(!best||r.rms<best.rms-1e-9||(Math.abs(r.rms-best.rms)<0.03&&N===k1)))best=r}
+  const base=sc(k1);if(base&&(!best||best.N===k1||!((best.conf==null?auto.conf:best.conf)<=4&&best.rms<0.15&&base.rms>0.25)))best=base; // l'analyse du profil prime sauf si peu fiable
+  if(!best)return null;
+  // phase des dents : moyenne circulaire des pointes
+  let re=0,im=0;for(const t of T){re+=Math.cos(t*best.N);im+=Math.sin(t*best.N)}
+  best.t0=Math.atan2(im,re)/best.N;best.ok=best.rms<0.22&&best.ks.every(k=>k>=1);return best;
 }
 function updateCount(){
   if(!photo)return;let n=0,info='';
@@ -871,6 +890,9 @@ function updateCount(){
   else if(ell){n=photo.marks.length;
     if(auto){const q=auto.conf>8?'bonne':auto.conf>4?'moyenne':'faible';
       info=`analyse : <b>${auto.k}</b> (fréquence ${auto.kf.toFixed(2)}, sinon ${auto.alt}) · confiance ${q} · marques : ${n}`;
+      if(auto.chk){const c=auto.chk;info+=c.ok?`<br>✓ Vos pointes concordent avec <b>${c.N}</b> dents : ${c.ks.join(' · ')} dents entre points successifs (écart ${c.rms.toFixed(2)} dent).`
+        :c.rms<0.3?`<br><span class="mut">Contrôle des pointes peu concluant pour ${c.N} dents (écart ${c.rms.toFixed(2)} dent) : clics un peu imprécis, marques de l'analyse conservées.</span>`
+        :`<br><b style="color:var(--bad)">Vos pointes ne tombent pas sur des nombres entiers de dents pour ${c.N}</b> (écart ${c.rms.toFixed(2)} dent) : recliquez plus précisément sur les pointes.`}
       if(n!==auto.k)info+=` — <b style="color:var(--bad)">les marques ne correspondent pas à l'analyse : corrigez</b>`}}
   else info=`touchez encore ${3-photo.pts.length} pointe(s)`;
   $('tCount').textContent=n||'—';$('tInfo').innerHTML=info;
@@ -1051,7 +1073,7 @@ $('tcCalc').onclick=()=>{
 };
 $('tcUse').onclick=()=>{if(!tcLast)return;cur.refTime={bph:tcLast.bph,date:Date.now()};cur.refSrc='time';saveCur();refUI();updateStats();alert('BPH de référence enregistré : '+tcLast.bph.toFixed(2)+'. Après avoir corrigé la lentille, la mesure au micro indiquera l\'avance/retard directement.')};
 
-const APP_VERSION='2.0.0',APP_DATE='2026-12-12';
+const APP_VERSION='2.1.0',APP_DATE='2026-12-12';
 $('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
 $('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
 document.title='Calibrage Comtoise '+APP_VERSION;
