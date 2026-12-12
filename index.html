@@ -166,19 +166,21 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
   <div class="card" id="edCard" style="display:none">
     <div class="row" style="margin-bottom:8px"><input id="phLabel" placeholder="Nom de la pièce (ex. roue moyenne)" style="flex:1"><button id="phDel" title="Supprimer la photo">🗑</button></div>
     <div class="seg" id="tools">
-      <button data-t="pts" class="on">① Pointes</button><button data-t="edit">② Corriger</button><button data-t="man">Manuel</button><button data-t="arc">Arc partiel</button><button data-t="pan">✋ Déplacer</button>
+      <button data-t="pts" class="on">① Pointes</button><button data-t="edit">② Corriger</button><button data-t="ctr">⊕ Centre</button><button data-t="man">Manuel</button><button data-t="arc">Arc partiel</button><button data-t="pan">✋ Déplacer</button>
     </div>
     <div id="help"></div>
+    <div id="manBox" style="display:none;margin-bottom:6px"><label>Type de comptage manuel</label><select id="manType"><option value="arc">Arc partiel (roue incomplète)</option><option value="full">Tour complet</option></select></div>
     <canvas id="cPh"></canvas>
     <div class="row" style="margin-top:6px"><button id="zIn">＋</button><button id="zOut">－</button><button id="zFit">Ajuster</button><button id="ptUndo">↶ Annuler point</button></div>
     <div id="bandRow" style="margin-top:8px"><label>Rayon de lecture (% du cercle des pointes) : <b id="rfV"></b> <button id="rfAuto" style="padding:3px 8px;font-size:12px">Auto</button></label><input id="rf" type="range" min="80" max="108" step="0.5" value="97"></div>
-    <canvas id="cStrip"></canvas>
+    <div class="row" style="margin-top:6px"><label class="mut">Zoom de la bande <select id="zStrip" style="width:auto"><option value="1">×1</option><option value="2" selected>×2</option><option value="4">×4</option></select></label></div>
+    <div style="overflow-x:auto;border-radius:8px"><canvas id="cStrip"></canvas></div>
     <div class="mut">Bande déroulée : la denture apparaît comme un peigne ; les traits jaunes sont les dents comptées.</div>
   </div>
   <div class="card" id="resCard" style="display:none">
     <h2>Résultat</h2>
     <div class="row" style="align-items:baseline"><span class="cnt" id="tCount">—</span><span id="tInfo" class="mut" style="flex:1"></span></div>
-    <div id="arcBox" style="display:none;margin-top:6px"><label>Nombre de dents (intervalles) entre les deux dents touchées</label><input id="arcK" type="number" value="10"></div>
+    
     <div class="grid2" style="margin-top:8px">
       <div><label>Utiliser pour</label><select id="tTarget"></select></div>
       <div style="display:flex;align-items:end"><button id="tUse" style="width:100%">→ Engrenages</button></div>
@@ -194,7 +196,7 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
 #phList .th.sel img{border-color:var(--acc)}
 .seg{display:flex;flex-wrap:wrap;gap:4px}.seg button{padding:7px 9px;font-size:13px}.seg button.on{background:var(--acc);color:#1b150c;font-weight:700}
 #cPh{touch-action:none;height:min(68vh,92vw)}
-#cStrip{height:70px;margin-top:6px}
+#cStrip{height:110px;margin-top:2px}
 .cnt{font-size:34px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
 #help{background:#120f0b;border-radius:8px;padding:8px;font-size:13px;color:var(--mut);margin:8px 0}
 </style>
@@ -749,11 +751,13 @@ function dl(blob,name){const a=document.createElement('a');a.href=URL.createObje
    COMPTAGE ASSISTÉ DES DENTS
    ===================================================================== */
 let photos=[],photo=null,img=null,gray=null,IW=0,IH=0,tool='pts';
+$('zStrip').onchange=()=>phShow();
 const V={s:1,ox:0,oy:0};const cPh=$('cPh'),cStrip=$('cStrip');
 const HELP={pts:'Touchez 3 à 6 <b>pointes de dents</b> bien réparties sur le tour (5 ou plus corrigent la perspective). Elles servent aussi de contrôle : le nombre de dents entre deux pointes successives doit être entier. Le comptage se lance automatiquement ; ajustez ensuite le rayon de lecture si besoin.',
   edit:'Vérifiez les marques jaunes (zoomez). Touchez une marque pour la <b>retirer</b>, ou un endroit sans marque sur le cercle pour <b>ajouter</b> une dent.',
-  man:'Touchez chaque dent (ou aile de pignon) une par une : elle reçoit un numéro. Touchez un numéro pour le retirer.',
-  arc:'Pour une roue en partie cachée : touchez le <b>centre</b> de l\'axe (inutile si le cercle des pointes est déjà ajusté), puis deux dents A et B. Indiquez combien de dents les séparent.',
+  ctr:'Touchez le <b>centre</b> de l\'axe de la roue. Il améliore le cercle de lecture et est indispensable pour une roue partielle.',
+  man:'Touchez <b>chaque dent visible</b>, une par une (elle reçoit un numéro ; touchez-la pour la retirer). Choisissez « Arc partiel » si la roue est incomplète, « Tour complet » sinon. Pour un arc, touchez aussi le centre avec ⊕.',
+  arc:'Roue incomplète : touchez au moins 5 <b>pointes</b> le long de l\'arc visible, puis le <b>centre</b> avec ⊕. L\'appli compte les dents de l\'arc et estime le total (avec une fourchette).',
   pan:'Faites glisser pour déplacer la photo. Pincez à deux doigts pour zoomer (fonctionne dans tous les outils).'};
 async function loadPhotos(){photos=await DB.photosOf(cur.id);renderThumbs();if(photo&&!photos.find(p=>p.id===photo.id))photo=null;if(!photo&&photos.length)await openPhoto(photos[photos.length-1].id);else if(!photos.length){$('edCard').style.display='none';$('resCard').style.display='none'}}
 function renderThumbs(){
@@ -778,27 +782,28 @@ async function openPhoto(id){
   IW=img.width;IH=img.height;const c=document.createElement('canvas');c.width=IW;c.height=IH;const g=c.getContext('2d');g.drawImage(img,0,0);
   const d=g.getImageData(0,0,IW,IH).data;gray=new Float32Array(IW*IH);for(let i=0;i<IW*IH;i++)gray[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
   $('edCard').style.display='';$('resCard').style.display='';$('phLabel').value=photo.label||'';$('rf').value=Math.round(photo.rf*200)/2;
-  setTool(photo.mode==='man'?'man':photo.mode==='arc'?'arc':(photo.pts.length>=3?'edit':'pts'));
-  renderThumbs();phShow();fitView();computeEll();redraw();fillTargets();
+  $('manType').value=photo.manType||'arc';setTool(photo.mode==='man'?'man':photo.mode==='arc'?'arc':(photo.pts.length>=3?'edit':'pts'));
+  renderThumbs();phShow();fitView();if(photo.mode==='man'||photo.mode==='arc')recomputeAll();else restoreGeom();redraw();fillTargets();
 }
-function phShow(){if(!img)return;const dpr=window.devicePixelRatio||1;[cPh,cStrip].forEach(c=>{c.width=c.clientWidth*dpr;c.height=c.clientHeight*dpr});redraw()}
+function phShow(){if(!img)return;cStrip.style.width=(100*$('zStrip').value)+'%';const dpr=window.devicePixelRatio||1;[cPh,cStrip].forEach(c=>{c.width=c.clientWidth*dpr;c.height=c.clientHeight*dpr});redraw()}
 window.addEventListener('resize',phShow);
 function fitView(){const W=cPh.width,H=cPh.height;if(!W)return;V.s=Math.min(W/IW,H/IH);V.ox=(W-IW*V.s)/2;V.oy=(H-IH*V.s)/2}
 function zoomAt(f,cx,cy){V.ox=cx-(cx-V.ox)*f;V.oy=cy-(cy-V.oy)*f;V.s*=f;redraw()}
 $('zIn').onclick=()=>zoomAt(1.5,cPh.width/2,cPh.height/2);$('zOut').onclick=()=>zoomAt(1/1.5,cPh.width/2,cPh.height/2);$('zFit').onclick=()=>{fitView();redraw()};
-function setTool(t){tool=t;document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('help').innerHTML=HELP[t];
-  $('arcBox').style.display=t==='arc'?'':'none';if(photo&&t!=='pan'&&t!=='pts'&&t!=='edit'){photo.mode=t}else if(photo&&(t==='pts'||t==='edit'))photo.mode='auto';updateCount()}
+let prevTool='pts';
+function setTool(t){const old=photo?photo.mode:null;if(t==='ctr'&&tool!=='ctr')prevTool=tool;tool=t;document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('help').innerHTML=HELP[t];
+  $('manBox').style.display=t==='man'?'':'none';if(photo)$('manType').value=photo.manType||'arc';
+  if(photo){if(t==='man'||t==='arc')photo.mode=t;else if(t==='pts'||t==='edit')photo.mode='auto'}
+  if(photo&&photo.mode!==old&&img&&(photo.mode==='man'||photo.mode==='arc'||old==='man'||old==='arc'))recomputeAll();else updateCount()}
 document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>{setTool(b.dataset.t);redraw()});
 $('phLabel').oninput=()=>{photo.label=$('phLabel').value;savePhoto();renderThumbs()};
 $('phDel').onclick=async()=>{if(!confirm('Supprimer cette photo ?'))return;await DB.del('photos',photo.id);photo=null;img=null;await loadPhotos()};
-$('rf').oninput=()=>{photo.rf=$('rf').value/100;photo.rfManual=true;autoCount();redraw();savePhoto()};
-$('rfAuto').onclick=()=>{photo.rfManual=false;autoCount();redraw();savePhoto()};
-$('arcK').oninput=()=>{photo.arc.k=+$('arcK').value;updateCount();savePhoto()};
+$('rf').oninput=()=>{photo.rf=$('rf').value/100;photo.rfManual=true;recomputeAll();redraw();savePhoto()};
+$('rfAuto').onclick=()=>{photo.rfManual=false;recomputeAll();redraw();savePhoto()};
+$('manType').onchange=()=>{photo.manType=$('manType').value;recomputeAll();redraw();savePhoto()};
 $('ptUndo').onclick=()=>{
-  if(tool==='man')photo.manual.pop();
-  else if(tool==='arc'){const a=photo.arc;if(a.b)a.b=null;else if(a.a)a.a=null;else a.c=null}
-  else{photo.pts.pop();computeEll();autoCount()}
-  updateCount();redraw();savePhoto()};
+  if(tool==='man')photo.manual.pop();else if(tool==='ctr')photo.ctr=null;else photo.pts.pop();
+  recomputeAll();redraw();savePhoto()};
 let phSaveT=null;function savePhoto(){clearTimeout(phSaveT);phSaveT=setTimeout(()=>DB.put('photos',photo),300)}
 
 /* ---- géométrie : ajustement cercle / ellipse ---- */
@@ -883,10 +888,133 @@ function chkPts(k1,alt){
   let re=0,im=0;for(const t of T){re+=Math.cos(t*best.N);im+=Math.sin(t*best.N)}
   best.t0=Math.atan2(im,re)/best.N;best.ok=best.rms<0.22&&best.ks.every(k=>k>=1);return best;
 }
+/* ===== courbe suivant les pointes (écart radial interpolé) et marques interpolées ===== */
+let DR=null;const _ePt=ePt;
+function drAt(t){if(!DR)return 0;const T=DR.t,V=DR.v,n=T.length;let i=n-1;for(let j=0;j<n;j++)if(T[j]>t){i=j-1;break}
+  const t0=i<0?T[n-1]-2*Math.PI:T[i],t1=T[(i+1)%n]+((i+1)>=n?2*Math.PI:0),v0=V[(i+n)%n],v1=V[(i+1)%n],s=(t-t0)/(t1-t0||1);return v0+(v1-v0)*(1-Math.cos(Math.PI*Math.min(1,Math.max(0,s))))/2}
+ePt=function(t,f){return _ePt(t,f*(1+drAt(t)))};
+function computeDR(){DR=null;if(!ell||photo.pts.length<5||!true)return;
+  const a=photo.pts.map(p=>{const q=eInv(...p);return[q.t,Math.max(-.08,Math.min(.08,q.f-1))]}).sort((x,y)=>x[0]-y[0]);DR={t:a.map(x=>x[0]),v:a.map(x=>x[1])}}
+function warpMarks(){
+  if(!true||!auto||!auto.chk||!auto.chk.ok)return;
+  const TP=2*Math.PI,T=photo.pts.map(p=>eInv(...p).t).sort((a,b)=>a-b),ks=auto.chk.ks,m=[];
+  T.forEach((t,i)=>{const g=(i<T.length-1?T[i+1]:T[0]+TP)-t;for(let j=0;j<ks[i];j++)m.push(((t+g*j/ks[i])%TP+TP)%TP)});
+  photo.marks=m.sort((a,b)=>a-b);
+}
+
+/* ===== roue partielle (arc) : comptage des dents visibles et extrapolation ===== */
+let arcInfo=null;
+function fitCentered(C,P){ // ellipse centrée sur C ajustée aux pointes
+  if(P.length<3)return null;const rows=P.map(p=>{const x=p[0]-C[0],y=p[1]-C[1];return[x*x,x*y,y*y]}),sol=lsq(rows,P.map(()=>1));if(!sol)return null;
+  const[A,B,Cc]=sol,m=(A+Cc)/2,r=Math.hypot((A-Cc)/2,B/2),l1=m+r,l2=m-r;if(!(l2>0))return null;
+  return{cx:C[0],cy:C[1],a:1/Math.sqrt(l1),b:1/Math.sqrt(l2),th:0.5*Math.atan2(B,A-Cc)}}
+function mavg(a,w){const n=a.length,o=new Float32Array(n),h=w>>1;for(let i=0;i<n;i++){let s=0,c=0;for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++){s+=a[j];c++}o[i]=s/c}return o}
+function arcProfile(tA,tB,rf,M){const o=new Float32Array(M);let sum=0,c=0;
+  for(let i=0;i<M;i++){const t=tA+(tB-tA)*i/(M-1);let s=0,n=0;for(let f=rf-0.015;f<=rf+0.0151;f+=0.005){const[x,y]=ePt(t,f),v=gAt(x,y);if(!isNaN(v)){s+=v;n++}}o[i]=n?s/n:NaN;if(n){sum+=o[i];c++}}
+  if(c<M*0.8)return null;const mean=sum/c;for(let i=0;i<M;i++)if(isNaN(o[i]))o[i]=mean;
+  const tr=mavg(o,M/4|0),x=o.map((v,i)=>v-tr[i]);return x}
+function acLag(x){const M=x.length,Lmin=Math.max(4,M/160|0),Lmax=M/3|0;let e=0;for(const v of x)e+=v*v;if(!e)return null;
+  const r=[];for(let l=1;l<=Lmax;l++){let s=0;for(let i=0;i+l<M;i++)s+=x[i]*x[i+l];r[l]=s/e*M/(M-l)}
+  let l0=-1;for(let l=1;l<=Lmax;l++)if(r[l]<0){l0=l;break}if(l0<0)return null;
+  let mx=-1;for(let l=Math.max(l0,Lmin);l<Lmax;l++)if(r[l]>=r[l-1]&&r[l]>=r[l+1]&&r[l]>mx)mx=r[l];if(mx<=0)return null;
+  let lag=0;for(let l=Math.max(l0,Lmin);l<Lmax;l++)if(r[l]>=r[l-1]&&r[l]>=r[l+1]&&r[l]>=0.8*mx){lag=l;break}
+  return lag?{lag,q:mx}:null}
+function findPeaks(x,lag,sg){const xs=mavg(sg===1?x:x.map(v=>-v),Math.max(3,lag/5|0)),M=xs.length,c=[];
+  for(let i=1;i<M-1;i++)if(xs[i]>0&&xs[i]>=xs[i-1]&&xs[i]>xs[i+1])c.push(i);
+  c.sort((a,b)=>xs[b]-xs[a]);const acc=[];for(const i of c)if(acc.every(j=>Math.abs(j-i)>=0.6*lag))acc.push(i);acc.sort((a,b)=>a-b);
+  const sp=[];for(let i=1;i<acc.length;i++)sp.push(acc[i]-acc[i-1]);const med=sp.length?median(sp):0,cv=sp.length>2?Math.sqrt(sp.reduce((s,v)=>s+(v-med)**2,0)/sp.length)/med:9;
+  return{pk:acc,cv,med}}
+function arcSpan(pts){const TP=2*Math.PI,T=pts.map(p=>eInv(...p).t).sort((a,b)=>a-b);let bi=0,bg=-1;
+  for(let i=0;i<T.length;i++){const g=(i<T.length-1?T[i+1]:T[0]+TP)-T[i];if(g>bg){bg=g;bi=i}}
+  const st=T[(bi+1)%T.length];let en=T[bi];if(en<st)en+=TP;return[st,en]}
+function arcAnalyse(){
+  arcInfo=null;const P=photo.pts;if(P.length<5||!ell)return;
+  const[t0,t1]=arcSpan(P),sp=t1-t0;if(sp<0.3){return}
+  const mg=sp*0.06,tA=t0-mg,tB=t1+mg,M=4000;let best=null;
+  for(let rf=0.86;rf<=1.061;rf+=0.02){const x=arcProfile(tA,tB,rf,M);if(!x)continue;const a=acLag(x);if(a&&(!best||a.q>best.q))best={rf,x,lag:a.lag,q:a.q}}
+  if(!best)return;
+  const stepT=(tB-tA)/(M-1);let pr=null;
+  for(const sg of [1,-1]){const r=findPeaks(best.x,best.lag,sg);if(r.pk.length<4)continue;r.sg=sg;
+    const pp=r.pk.map(i=>tA+i*stepT),pt=r.med*stepT;let al=0;for(const p of P){const t=eInv(...p).t,tt=((t-tA)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)+tA;al+=Math.min(...pp.map(v=>Math.abs(v-tt)))/pt}r.al=al/P.length;
+    if(!pr||r.al<pr.al)pr=r}
+  if(!pr)return;
+  const pk=pr.pk.map(i=>tA+i*stepT),near=t=>{let b=0;pk.forEach((v,i)=>{if(Math.abs(v-t)<Math.abs(pk[b]-t))b=i});return b};
+  const ia=near(t0),ib=near(t1);if(ib<=ia)return;
+  const med=pr.med;let nInt=0,miss=0;for(let i=ia+1;i<=ib;i++){const k=Math.max(1,Math.round((pk[i]-pk[i-1])/(med*stepT)));nInt+=k;miss+=k-1}
+  const ta=pk[ia],tb=pk[ib],N0=nInt*2*Math.PI/(tb-ta);
+  // incertitude : perturbation du centre, retrait de chaque pointe
+  const sv={...ell},Ns=[N0],pa=ePt(ta,best.rf),pb=ePt(tb,best.rf),TP=2*Math.PI;
+  const trial=e=>{if(!e)return;ell=e;const x=eInv(...pa).t,y=eInv(...pb).t;let d=y-x;while(d<0)d+=TP;while(d>TP)d-=TP;if(d>0.05)Ns.push(nInt*TP/d)};
+  if(photo.ctr){const q=0.025*(sv.a+sv.b)/2,w=q*0.72;for(const[dx,dy]of[[q,0],[-q,0],[0,q],[0,-q],[w,w],[-w,w],[w,-w],[-w,-w]])trial(fitCentered([photo.ctr[0]+dx,photo.ctr[1]+dy],P))}
+  for(let i=0;i<P.length;i++){const Q=P.filter((_,j)=>j!==i);trial(photo.ctr?fitCentered(photo.ctr,Q):(Q.length>=5?fitEllipse(Q):fitCircle(Q)))}
+  ell=sv;
+  const mgN=0.01*N0,lo=Math.min(...Ns)-mgN,hi=Math.max(...Ns)+mgN; // +1 % de marge pour la perspective non modélisée
+  arcInfo={tA,tB,t0:ta,t1:tb,spanDeg:(tb-ta)*180/Math.PI,nInt,miss,N:N0,lo,hi,rf:best.rf,q:best.q,cv:pr.cv,al:pr.al,sg:pr.sg,pitchDeg:(tb-ta)/nInt*180/Math.PI,nPeaks:pk.length,usedCtr:!!photo.ctr};
+  photo.rf=best.rf;$('rf').value=best.rf*100;$('rfV').textContent=(best.rf*100).toFixed(0)+' % (auto)';
+  photo.marks=pk;photo.arcPk=pk;
+}
+
+/* ===== comptage manuel : on touche chaque dent ===== */
+let manInfo=null;
+function manAnalyse(){
+  manInfo=null;const P=photo.manual||[],n=P.length;if(n<3)return;
+  const TP=2*Math.PI,full=(photo.manType||'arc')==='full';
+  let e=null;if(photo.ctr&&n>=3)e=fitCentered(photo.ctr,P);if(!e)e=n>=5?fitEllipse(P):fitCircle(P);if(!e){manInfo={err:'ellipse impossible : placez le centre (⊕) ou touchez plus de dents'};return}
+  const sv=ell;ell=e;
+  let st=0;if(!full)st=arcSpan(P)[0];
+  const T=P.map((p,i)=>({i,t:((eInv(...p).t-st)%TP+TP)%TP})).sort((a,b)=>a.t-b.t);
+  const gaps=[];for(let i=1;i<n;i++)gaps.push(T[i].t-T[i-1].t);if(full)gaps.push(T[0].t+TP-T[n-1].t);
+  const med=median(gaps),odd=[];let nInt=0;
+  gaps.forEach((g,i)=>{const k=Math.round(g/med);if(k>=2)odd.push({after:i+1,k,kind:'oubli'});else if(g<0.55*med)odd.push({after:i+1,k,kind:'proche'});nInt+=Math.max(1,k)});
+  const pitchDeg=med*180/Math.PI;
+  if(full){const miss=nInt-n;manInfo={full:true,n,N:n+miss,miss,pitchDeg,odd};ell=sv;return}
+  const pa=P[T[0].i],pb=P[T[n-1].i],span=T[n-1].t-T[0].t,N0=nInt*TP/span,Ns=[N0],q=0.025*(e.a+e.b)/2,w=q*0.72;
+  const trial=e2=>{if(!e2)return;ell=e2;const x=eInv(...pa).t,y=eInv(...pb).t;let d=y-x;while(d<0)d+=TP;while(d>TP)d-=TP;if(d>0.05)Ns.push(nInt*TP/d)};
+  if(photo.ctr)for(const[dx,dy]of[[q,0],[-q,0],[0,q],[0,-q],[w,w],[-w,w],[w,-w],[-w,-w]])trial(fitCentered([photo.ctr[0]+dx,photo.ctr[1]+dy],P));
+  for(let i=1;i<n-1;i++){const Q=P.filter((_,j)=>j!==T[i].i);trial(photo.ctr?fitCentered(photo.ctr,Q):(Q.length>=5?fitEllipse(Q):fitCircle(Q)))}
+  ell=sv;const mg=(photo.ctr?0.01:0.04)*N0; // sans centre cliqué la géométrie est mal contrainte : marge large
+  manInfo={full:false,n,nInt,N:N0,lo:Math.min(...Ns)-mg,hi:Math.max(...Ns)+mg,spanDeg:span*180/Math.PI,pitchDeg,odd,usedCtr:!!photo.ctr};
+}
+
+let ell0=null,autoFall=false;
+function refineEll(){ // affine centre et axes en maximisant le pic spectral (compense la modulation de phase d'une ellipse décentrée)
+  ell0={...ell};const rf0=photo.rfManual?photo.rf:0.97,sv=photo.rf;photo.rf=rf0;
+  const metric=()=>{const R=analyse(rf0);if(!R)return 0;let m=0;for(let k=30;k<=300;k++)m=Math.max(m,R.sp[k]);return m};
+  const C=photo.ctr,TOL=1e9;if(C){ell.cx=C[0];ell.cy=C[1]}
+  let best=metric();{const x0=ell.cx,y0=ell.cy;let bx=x0,by=y0;for(let dx=-12;dx<=12;dx+=4)for(let dy=-12;dy<=12;dy+=4){ell.cx=x0+dx;ell.cy=y0+dy;const m=metric();if(m>best){best=m;bx=ell.cx;by=ell.cy}}ell.cx=bx;ell.cy=by}
+  let step=6;const P=['cx','cy','a','b'];
+  while(step>0.4){let imp=false;for(const k of P)for(const sg of [1,-1]){const old=ell[k];ell[k]=old+sg*step;
+    if(C&&(k==='cx'||k==='cy')&&Math.hypot(ell.cx-C[0],ell.cy-C[1])>TOL){ell[k]=old;continue}const m=metric();if(m>best*1.001){best=m;imp=true}else ell[k]=old}if(!imp)step/=2}
+  photo.rf=sv;
+}
+
+function doArc(){ if(photo.ctr&&photo.pts.length>=3){const e=fitCentered(photo.ctr,photo.pts);if(e)ell=e}
+  computeDR();arcAnalyse();}
+function restoreGeom(){DR=null;computeEll();ell0=null;
+  if(ell&&photo.pts.length>=4)refineEll();else if(ell&&photo.ctr){ell.cx=photo.ctr[0];ell.cy=photo.ctr[1]}
+  computeDR()}
+function recomputeAll(){
+  if(!photo)return;DR=null;arcInfo=null;manInfo=null;computeEll();ell0=null;
+  if(photo.mode==='man'){manAnalyse();updateCount();return}
+  if(photo.mode==='arc'){doArc();updateCount();return}
+  if(ell&&photo.pts.length>=4)refineEll();else if(ell&&photo.ctr){ell.cx=photo.ctr[0];ell.cy=photo.ctr[1]}
+  computeDR();autoCount();warpMarks();
+  if(ell&&photo.pts.length>=5&&!auto){doArc();autoFall=true}else autoFall=false;
+  updateCount();
+}
 function updateCount(){
-  if(!photo)return;let n=0,info='';
-  if(tool==='man'||photo.mode==='man'){n=photo.manual.length;info='comptage manuel'}
-  else if(tool==='arc'||photo.mode==='arc'){const r=arcResult();n=r?Math.round(r.N):0;info=r?`${r.N.toFixed(2)} dents estimées (angle ${r.ang.toFixed(1)}° pour ${photo.arc.k} dents)${Math.abs(r.N-Math.round(r.N))>0.25?' — <b style="color:var(--bad)">imprécis, vérifiez</b>':''}`:'touchez le centre puis deux dents'}
+  if(!photo)return;let n=0,info='',approx=false;
+  if(photo.mode==='man'){const m=manInfo;n=photo.manual.length;
+    if(!m)info='Touchez chaque dent (touchez un point pour le retirer). Au moins 5 dents.';
+    else if(m.err)info=m.err;
+    else{const od=m.odd.length?'<br><b class="neg">À vérifier :</b> '+m.odd.map(o=>o.kind==='oubli'?`dent(s) oubliée(s) probable(s) après la n°${o.after}`:`deux points très proches après la n°${o.after}`).join(' ; '):'<br><span class="pos">espacement régulier</span>';
+      if(m.full){n=m.N;info=`<b>Tour complet</b> : ${m.n} dents touchées${m.miss?`, +${m.miss} oubli(s) probable(s)`:''}, pas ${m.pitchDeg.toFixed(2)}°${od}`}
+      else{n=Math.round(m.N);approx=true;const ints=[];for(let k=Math.floor(m.lo);k<=Math.ceil(m.hi);k++)ints.push(k);
+        info=`<b>Arc partiel</b> : ${m.n} dents, ${m.nInt} pas sur ${m.spanDeg.toFixed(1)}° (pas ${m.pitchDeg.toFixed(2)}°)<br>Total estimé <b>${m.N.toFixed(1)}</b>, fourchette ${m.lo.toFixed(1)} à ${m.hi.toFixed(1)} (entiers : ${ints.join(', ')})<br><span class="mut">${m.usedCtr?'centre cliqué utilisé':'<b class="neg">sans centre (⊕) : estimation peu fiable</b>'}</span>${od}`}}}
+  else if(photo.mode==='arc'||(arcInfo&&autoFall)){const a=arcInfo;
+    if(!a){info='<b>Arc partiel</b> : touchez au moins 5 pointes le long de l\'arc, puis le centre (⊕ Centre).'}
+    else{n=Math.round(a.N);approx=true;const ints=[];for(let k=Math.floor(a.lo);k<=Math.ceil(a.hi);k++)ints.push(k);
+      info=`<b>Arc partiel</b>${autoFall?' (automatique : tour non visible en entier)':''} : ${a.nInt} dents sur ${a.spanDeg.toFixed(1)}° (pas ${a.pitchDeg.toFixed(2)}°)${a.miss?`, dont ${a.miss} comblée(s)`:''}<br>Total estimé <b>${a.N.toFixed(1)}</b>, fourchette ${a.lo.toFixed(1)} à ${a.hi.toFixed(1)} (entiers : ${ints.join(', ')})<br><span class="mut">${a.usedCtr?'centre cliqué utilisé':'<b class="neg">sans centre (⊕) : estimation peu fiable</b>'}</span>`}}
   else if(ell){n=photo.marks.length;
     if(auto){const q=auto.conf>8?'bonne':auto.conf>4?'moyenne':'faible';
       info=`analyse : <b>${auto.k}</b> (fréquence ${auto.kf.toFixed(2)}, sinon ${auto.alt}) · confiance ${q} · marques : ${n}`;
@@ -895,14 +1023,9 @@ function updateCount(){
         :`<br><b style="color:var(--bad)">Vos pointes ne tombent pas sur des nombres entiers de dents pour ${c.N}</b> (écart ${c.rms.toFixed(2)} dent) : recliquez plus précisément sur les pointes.`}
       if(n!==auto.k)info+=` — <b style="color:var(--bad)">les marques ne correspondent pas à l'analyse : corrigez</b>`}}
   else info=`touchez encore ${3-photo.pts.length} pointe(s)`;
-  $('tCount').textContent=n||'—';$('tInfo').innerHTML=info;
+  $('tCount').textContent=n?(approx?'≈ ':'')+n:'—';$('tInfo').innerHTML=info;
   if(photo.count!==n){photo.count=n;savePhoto();renderThumbs()}
 }
-function arcResult(){const A=photo.arc;if(!A.a||!A.b||!(A.k>0))return null;let ang;
-  if(ell){let d=Math.abs(eInv(...A.a).t-eInv(...A.b).t);if(d>Math.PI)d=2*Math.PI-d;ang=d}
-  else{if(!A.c)return null;let d=Math.abs(Math.atan2(A.a[1]-A.c[1],A.a[0]-A.c[0])-Math.atan2(A.b[1]-A.c[1],A.b[0]-A.c[0]));if(d>Math.PI)d=2*Math.PI-d;ang=d}
-  return{N:A.k*2*Math.PI/ang,ang:ang*180/Math.PI}}
-
 /* ---- interactions (toucher, pincer) ---- */
 const ptrs=new Map();let gest=null;
 function cpos(e){const r=cPh.getBoundingClientRect(),k=cPh.width/r.width;return[(e.clientX-r.left)*k,(e.clientY-r.top)*k]}
@@ -922,13 +1045,14 @@ cPh.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);gest=null});
 cPh.addEventListener('wheel',e=>{e.preventDefault();const p=cpos(e);zoomAt(e.deltaY<0?1.2:1/1.2,p[0],p[1])},{passive:false});
 function tap(p){
   const near=12/V.s;
-  if(tool==='pts'){const i=photo.pts.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<near);if(i>=0)photo.pts.splice(i,1);else photo.pts.push(p);computeEll();autoCount()}
+  if(tool==='pts'){const i=photo.pts.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<near);if(i>=0)photo.pts.splice(i,1);else photo.pts.push(p);recomputeAll()}
   else if(tool==='edit'){if(!ell)return;const {t,f}=eInv(...p);if(Math.abs(f-photo.rf)>0.12)return;
     const pitch=2*Math.PI/Math.max(photo.marks.length,1);let bi=-1,bd=1e9;
     photo.marks.forEach((m,i)=>{let d=Math.abs(m-t);d=Math.min(d,2*Math.PI-d);if(d<bd){bd=d;bi=i}});
     if(bi>=0&&bd<pitch*0.35)photo.marks.splice(bi,1);else{photo.marks.push(t);photo.marks.sort((a,b)=>a-b)}updateCount()}
-  else if(tool==='man'){const i=photo.manual.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<near);if(i>=0)photo.manual.splice(i,1);else photo.manual.push(p);updateCount()}
-  else if(tool==='arc'){const A=photo.arc;if(!ell&&!A.c)A.c=p;else if(!A.a)A.a=p;else if(!A.b)A.b=p;else{A.a=p;A.b=null}updateCount()}
+  else if(tool==='man'){const i=photo.manual.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<near);if(i>=0)photo.manual.splice(i,1);else photo.manual.push(p);recomputeAll()}
+  else if(tool==='arc'){const i=photo.pts.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<near);if(i>=0)photo.pts.splice(i,1);else photo.pts.push(p);recomputeAll()}
+  else if(tool==='ctr'){photo.ctr=[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10];setTool(prevTool==='ctr'?'pts':prevTool);recomputeAll()}
   redraw();savePhoto()}
 
 /* ---- dessin ---- */
@@ -940,25 +1064,30 @@ function redraw(){
     if(txt!=null){g.font='bold '+(11*dpr)+'px sans-serif';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=3*dpr;g.strokeText(txt,x+6*dpr,y-6*dpr);g.fillText(txt,x+6*dpr,y-6*dpr)}};
   if(ell){
     const ring=(f,col,w,dash)=>{g.strokeStyle=col;g.lineWidth=w*dpr;g.setLineDash(dash||[]);g.beginPath();for(let i=0;i<=180;i++){const[x,y]=S(ePt(i/180*2*Math.PI,f));i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();g.setLineDash([])};
-    if(photo.mode==='auto'||tool==='pts'||tool==='edit'){ring(1,'rgba(255,255,255,.6)',1,[4*dpr,4*dpr]);ring(photo.rf,'rgba(217,164,65,.9)',1.5)}
+    if(photo.mode==='auto'||photo.mode==='arc'||tool==='pts'||tool==='edit'){ring(1,'rgba(255,255,255,.6)',1,[4*dpr,4*dpr]);ring(photo.rf,'rgba(217,164,65,.9)',1.5)}
     const[cx,cy]=S([ell.cx,ell.cy]);g.strokeStyle='#d9a441';g.lineWidth=1.5*dpr;g.beginPath();g.moveTo(cx-8*dpr,cy);g.lineTo(cx+8*dpr,cy);g.moveTo(cx,cy-8*dpr);g.lineTo(cx,cy+8*dpr);g.stroke();
-    if(photo.mode==='auto'||tool==='edit'){const every=V.s*Math.max(ell.a,ell.b)*2*Math.PI/Math.max(photo.marks.length,1)>26*dpr?1:5;
+    if(photo.mode==='auto'||photo.mode==='arc'||tool==='edit'){const every=V.s*Math.max(ell.a,ell.b)*2*Math.PI/Math.max(photo.marks.length,1)>26*dpr?1:5;
       photo.marks.forEach((t,i)=>dot(ePt(t,photo.rf+0.01),3.2,'#ffd54a',(i+1)%every===0||i===0?String(i+1):null))}
   }
-  if(tool==='pts'||photo.mode==='auto')photo.pts.forEach(p=>dot(p,5,'#5fb3d9'));
+  if(photo.ctr){const[x,y]=S(photo.ctr);g.strokeStyle='#ff8a3d';g.lineWidth=2*dpr;g.beginPath();g.arc(x,y,7*dpr,0,7);g.moveTo(x-12*dpr,y);g.lineTo(x+12*dpr,y);g.moveTo(x,y-12*dpr);g.lineTo(x,y+12*dpr);g.stroke()}
+  if(tool==='pts'||tool==='arc'||tool==='ctr'||photo.mode==='auto'||photo.mode==='arc')photo.pts.forEach(p=>dot(p,5,'#5fb3d9'));
   if(tool==='man'||photo.mode==='man')photo.manual.forEach((p,i)=>dot(p,6,'#6cc17a',String(i+1)));
-  if(tool==='arc'||photo.mode==='arc'){const A=photo.arc,c=ell?[ell.cx,ell.cy]:A.c;
-    if(c)dot(c,5,'#e08a5a','centre');
-    [['A',A.a],['B',A.b]].forEach(([n,p])=>{if(!p)return;dot(p,6,'#e08a5a',n);if(c){const[x0,y0]=S(c),[x1,y1]=S(p);g.strokeStyle='#e08a5a';g.lineWidth=1.5*dpr;g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke()}})}
   drawStrip();
 }
 function drawStrip(){
   const g=cStrip.getContext('2d'),W=cStrip.width,H=cStrip.height;g.fillStyle='#0f0c09';g.fillRect(0,0,W,H);
-  if(!ell)return;const im=g.createImageData(W,H);const f0=photo.rf+0.06,f1=photo.rf-0.14;
-  for(let x=0;x<W;x++){const t=x/W*2*Math.PI;for(let y=0;y<H;y++){const[px,py]=ePt(t,f0+(f1-f0)*y/H),v=gAt(px,py),k=(y*W+x)*4;im.data[k]=im.data[k+1]=im.data[k+2]=isNaN(v)?0:v;im.data[k+3]=255}}
+  if(!ell)return;const im=g.createImageData(W,H),f0=photo.rf+0.06,f1=photo.rf-0.14,TP=2*Math.PI,tA=arcInfo?arcInfo.tA:0,tB=arcInfo?arcInfo.tB:TP,d=devicePixelRatio||1;
+  for(let x=0;x<W;x++){const t=tA+x/W*(tB-tA);for(let y=0;y<H;y++){const[px,py]=ePt(t,f0+(f1-f0)*y/H),v=gAt(px,py),k=(y*W+x)*4;im.data[k]=im.data[k+1]=im.data[k+2]=isNaN(v)?0:v;im.data[k+3]=255}}
   g.putImageData(im,0,0);
-  const yr=(0.06)/(0.2)*H;g.strokeStyle='rgba(217,164,65,.8)';g.beginPath();g.moveTo(0,yr);g.lineTo(W,yr);g.stroke();
-  g.strokeStyle='#ffd54a';g.lineWidth=1;photo.marks.forEach(t=>{const x=t/(2*Math.PI)*W;g.beginPath();g.moveTo(x,0);g.lineTo(x,H*0.18);g.stroke()});
+  const yr=(0.06)/(0.2)*H;g.strokeStyle='rgba(217,164,65,.8)';g.lineWidth=1;g.beginPath();g.moveTo(0,yr);g.lineTo(W,yr);g.stroke();
+  const sp=(W/Math.max(photo.marks.length,1))*(TP/(tB-tA)),lw=Math.max(1.2*d,Math.min(3*d,sp*0.4));
+  photo.marks.forEach((t,i)=>{const x=(t-tA)/(tB-tA)*W;
+    g.strokeStyle='rgba(255,213,74,.35)';g.lineWidth=1*d;g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();
+    g.strokeStyle='#000';g.lineWidth=lw+2*d;g.beginPath();g.moveTo(x,0);g.lineTo(x,H*.28);g.stroke();
+    g.strokeStyle='#ffd54a';g.lineWidth=lw;g.beginPath();g.moveTo(x,0);g.lineTo(x,H*.28);g.stroke()});
+  photo.pts.forEach(p=>{const x=((eInv(...p).t-tA)%TP+TP)%TP/(tB-tA)*W;
+    g.strokeStyle='#000';g.lineWidth=5*d;g.beginPath();g.moveTo(x,H*.72);g.lineTo(x,H);g.stroke();
+    g.strokeStyle='#5fb3d9';g.lineWidth=3*d;g.beginPath();g.moveTo(x,H*.72);g.lineTo(x,H);g.stroke()});
 }
 
 /* ---- envoi vers l'onglet Engrenages ---- */
@@ -1073,7 +1202,7 @@ $('tcCalc').onclick=()=>{
 };
 $('tcUse').onclick=()=>{if(!tcLast)return;cur.refTime={bph:tcLast.bph,date:Date.now()};cur.refSrc='time';saveCur();refUI();updateStats();alert('BPH de référence enregistré : '+tcLast.bph.toFixed(2)+'. Après avoir corrigé la lentille, la mesure au micro indiquera l\'avance/retard directement.')};
 
-const APP_VERSION='2.1.0',APP_DATE='2026-12-12';
+const APP_VERSION='2.2.0',APP_DATE='2026-12-12';
 $('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
 $('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
 document.title='Calibrage Comtoise '+APP_VERSION;
