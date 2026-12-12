@@ -171,7 +171,7 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
     <div id="help"></div>
     <div id="manBox" style="display:none;margin-bottom:6px"><label>Type de comptage manuel</label><select id="manType"><option value="arc">Arc partiel (roue incomplète)</option><option value="full">Tour complet</option></select></div>
     <canvas id="cPh"></canvas>
-    <div class="row" style="margin-top:6px"><button id="zIn">＋</button><button id="zOut">－</button><button id="zFit">Ajuster</button><button id="ptUndo">↶ Annuler point</button></div>
+    <div class="row" style="margin-top:6px"><button id="zIn">＋</button><button id="zOut">－</button><button id="zFit">Ajuster</button><button id="ptUndo">↶ Annuler point</button><button id="ptClr">Effacer les points</button><button id="ctrClr">Retirer le centre</button></div>
     <div id="bandRow" style="margin-top:8px"><label>Rayon de lecture (% du cercle des pointes) : <b id="rfV"></b> <button id="rfAuto" style="padding:3px 8px;font-size:12px">Auto</button></label><input id="rf" type="range" min="80" max="108" step="0.5" value="97"></div>
     <div class="row" style="margin-top:6px"><label class="mut">Zoom de la bande <select id="zStrip" style="width:auto"><option value="1">×1</option><option value="2" selected>×2</option><option value="4">×4</option></select></label></div>
     <div style="overflow-x:auto;border-radius:8px"><canvas id="cStrip"></canvas></div>
@@ -804,6 +804,8 @@ $('manType').onchange=()=>{photo.manType=$('manType').value;recomputeAll();redra
 $('ptUndo').onclick=()=>{
   if(tool==='man')photo.manual.pop();else if(tool==='ctr')photo.ctr=null;else photo.pts.pop();
   recomputeAll();redraw();savePhoto()};
+$('ptClr').onclick=()=>{if(!photo)return;if((photo.pts.length+photo.manual.length)>3&&!confirm('Effacer tous les points ?'))return;photo.pts=[];photo.manual=[];photo.marks=[];recomputeAll();redraw();savePhoto()};
+$('ctrClr').onclick=()=>{if(!photo)return;photo.ctr=null;recomputeAll();redraw();savePhoto()};
 let phSaveT=null;function savePhoto(){clearTimeout(phSaveT);phSaveT=setTimeout(()=>DB.put('photos',photo),300)}
 
 /* ---- géométrie : ajustement cercle / ellipse ---- */
@@ -1202,7 +1204,7 @@ $('tcCalc').onclick=()=>{
 };
 $('tcUse').onclick=()=>{if(!tcLast)return;cur.refTime={bph:tcLast.bph,date:Date.now()};cur.refSrc='time';saveCur();refUI();updateStats();alert('BPH de référence enregistré : '+tcLast.bph.toFixed(2)+'. Après avoir corrigé la lentille, la mesure au micro indiquera l\'avance/retard directement.')};
 
-const APP_VERSION='2.2.0',APP_DATE='2026-12-12';
+const APP_VERSION='2.2.1',APP_DATE='2026-12-12';
 $('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
 $('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
 document.title='Calibrage Comtoise '+APP_VERSION;
