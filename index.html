@@ -276,6 +276,11 @@ table.st td{padding:4px 2px;border-bottom:1px solid #2a231b}table.st td:last-chi
     </div>
   </div>
   <div class="card">
+    <h2>Documentation</h2>
+    <div class="mut" style="margin-bottom:8px">Mode d'emploi : caler le boîtier, régler la longueur du balancier, méthodes de calcul de la cadence.</div>
+    <a href="Documentation-Comtoise.pdf" target="_blank" rel="noopener" style="display:block;text-align:center;padding:10px;border:1px solid var(--acc);border-radius:8px;color:var(--acc);text-decoration:none;font-weight:600">📄 Ouvrir la documentation (PDF)</a>
+  </div>
+  <div class="card">
     <h2>À propos</h2>
     <div>Calibrage Comtoise — version <b id="appVer"></b></div>
     <div class="mut" id="appInfo" style="margin-top:4px"></div>
@@ -1211,7 +1216,7 @@ $('tcCalc').onclick=()=>{
 };
 $('tcUse').onclick=()=>{if(!tcLast)return;cur.refTime={bph:tcLast.bph,date:Date.now()};cur.refSrc='time';saveCur();refUI();updateStats();alert('BPH de référence enregistré : '+tcLast.bph.toFixed(2)+'. Après avoir corrigé la lentille, la mesure au micro indiquera l\'avance/retard directement.')};
 
-const APP_VERSION='2.2.3',APP_DATE='2026-12-12';
+const APP_VERSION='2.3.0',APP_DATE='2026-12-12';
 $('appVer').textContent=APP_VERSION+' ('+APP_DATE+')';
 $('appInfo').textContent=(window.isSecureContext?'Micro autorisé par le navigateur (page sécurisée).':'Page non sécurisée : le micro ne marchera pas (ouvrir via l\'adresse https).')+(window.matchMedia('(display-mode: standalone)').matches?' Mode application installée.':'');
 document.title='Calibrage Comtoise '+APP_VERSION;
